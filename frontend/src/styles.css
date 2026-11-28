@@ -7977,7 +7977,7 @@ body.resizing-row * {
 .editor-tab-close:hover, .editor-tab-close:focus-visible { opacity: 1; background: #ffffff20; }
 .editor-tab-strip { display: flex; flex: 1 1 0; align-items: center; min-width: 0; gap: 4px; }
 .editor-tab-strip .editor-visible-tabs { min-width: 0; overflow: hidden; }
-.editor-tab-strip .editor-tab { flex: 0 1 150px; max-width: 150px; min-width: 0; box-sizing: border-box; }
+.editor-tab-strip .editor-tab { flex: 0 1 auto; max-width: 240px; min-width: 72px; box-sizing: border-box; }
 .editor-tab-tools { display: flex; flex: none; align-items: center; gap: 3px; }
 .editor-tab-tool {
   display: grid;
@@ -8507,9 +8507,15 @@ body.resizing-row * {
 .editor-tab-label {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
   padding: 6px 26px 6px 10px;
+}
+.editor-tab-label .editor-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .editor-tab-label .project-tree-icon {
   display: inline-flex;

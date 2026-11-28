@@ -2749,8 +2749,16 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   const contextNode = projectMenu?.node
   const tabContext = projectMenu?.tab === true
   const reopenCandidate = closedEditorFiles.find((item) => item.root === workspace.root && !tabs.some((tab) => tab.path === item.path))
-  const tabsOverflow = tabs.length * 154 - 4 > tabStripWidth
-  const visibleTabCount = tabsOverflow ? Math.max(1, Math.floor((tabStripWidth - 58) / 154)) : tabs.length
+  // Tabs size to their file name (clamped in CSS to 72–240px); estimate widths to decide which fit.
+  const tabWidths = tabs.map((tab) => Math.min(240, Math.max(72, 60 + tab.path.split('/').pop().length * 7.2)) + 4)
+  const tabsOverflow = tabWidths.reduce((sum, width) => sum + width, 0) - 4 > tabStripWidth
+  let visibleTabCount = tabs.length
+  if (tabsOverflow) {
+    let used = 0
+    visibleTabCount = 0
+    while (visibleTabCount < tabs.length && used + tabWidths[visibleTabCount] <= tabStripWidth - 58) used += tabWidths[visibleTabCount++]
+    visibleTabCount = Math.max(1, visibleTabCount)
+  }
   const visibleTabs = tabs.slice(0, visibleTabCount)
   if (current && !visibleTabs.includes(current)) visibleTabs[visibleTabs.length - 1] = current
   const hiddenTabs = tabs.filter((tab) => !visibleTabs.includes(tab))
@@ -4491,7 +4499,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                           onClick={() => { setActive(tab.path); setEditorNotice('') }}
                         >
                           <span className={`project-tree-icon ${fileIconName(name)}`}><TreeIcon name={fileIconName(name)} /></span>
-                          <span style={{ color: hasError ? '#ff7b72' : undefined, textDecoration: hasError ? 'underline wavy #f85149 1px' : undefined }}>
+                          <span className="editor-tab-name" style={{ color: hasError ? '#ff7b72' : undefined, textDecoration: hasError ? 'underline wavy #f85149 1px' : undefined }}>
                             {name}{isDirty(tab) ? ' ●' : ''}{hasError ? <> <PopIcon name="alert" size={14} /></> : ''}
                           </span>
                         </button>
