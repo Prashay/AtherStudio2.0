@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallba
 import PopIcon from './PopupIcons.jsx'
 import { javaHighlight, codeHighlight } from './javaHighlight.js'
 import { getJavaHint } from './javaHints.js'
-import { javaSnippet } from './javaSnippets.js'
+import { javaSnippet, javaMethodCompletion } from './javaSnippets.js'
 import { javaClassNameFix } from './javaClassNameFix.js'
 import { javaVariableActions, makeJavaTypePackagePrivate, javaMethodActions, inferVariableType, getDefaultValueForType } from './javaQuickFixes.js'
 import { javaDiagnosticTarget, javaParameterSuggestion, javaReferenceChange } from './javaDiagnosticTarget.js'
@@ -875,7 +875,7 @@ export default function CodeEditor({
   }, [importLine, importSuggestions, value])
 
   const snippet = useMemo(() => isJava && importLine?.path === path
-    ? javaSnippet(value, importLine.line, importLine.column) : null, [isJava, importLine, path, value])
+    ? javaSnippet(value, importLine.line, importLine.column) || javaMethodCompletion(path, value, importLine.line, importLine.column) : null, [isJava, importLine, path, value])
   const classFixForLine = useCallback((line) => {
     if (!isJava) return null
     const diagnostic = result?.diagnostics?.find((item) => item.line === line &&
