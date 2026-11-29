@@ -20,7 +20,7 @@ import {
 } from './webfs.js'
 import { executeChat } from './aiClient.js'
 import { MarkdownViewer } from './MarkdownViewer.jsx'
-import { SettingsModal, loadSettings, saveSettings } from './SettingsModal.jsx'
+import { SettingsModal, loadSettings, saveSettings, normalizeEnabledViews, normalizeWorkbenchTheme } from './SettingsModal.jsx'
 import { TaskHistoryModal, loadTaskHistory, saveTaskHistory } from './TaskHistoryModal.jsx'
 
 const iconPaths = {
@@ -933,13 +933,13 @@ export default function App() {
     if (settings.theme) {
       document.documentElement.setAttribute('data-theme', settings.theme)
     }
-    document.documentElement.setAttribute('data-workbench-theme', settings.workbenchTheme || 'frenky-orange')
+    document.documentElement.setAttribute('data-workbench-theme', normalizeWorkbenchTheme(settings.workbenchTheme))
   }, [settings.theme, settings.workbenchTheme])
 
   // Share the IDE theme (accent, fonts, wallpaper) with Pulse Studio / Dashboard.
   const sendPulseTheme = useCallback(() => {
-    const ide = settings.workbenchTheme || 'frenky-orange'
-    const PULSE_MAP = { 'frenky-orange': 'glass', glass: 'glass', graphite: 'graphite', blue: 'blue', dark: 'dark', light: 'light', pearl: 'pearl', liquid: 'apple-dark' }
+    const ide = normalizeWorkbenchTheme(settings.workbenchTheme)
+    const PULSE_MAP = { glass: 'glass', light: 'light', liquid: 'apple-dark', 'mono-graphite': 'dark', 'mono-slate': 'dark', 'mono-ink': 'dark', 'mono-stone': 'dark' }
     const root = getComputedStyle(document.documentElement)
     const appEl = document.querySelector('.app')
     const app = appEl ? getComputedStyle(appEl) : root
@@ -1452,6 +1452,32 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     setPane(next === 'agent' || next === 'chat' ? 'chat' : 'editor')
     setRightOpen(next === 'agent' || next === 'chat')
   }
+
+  // Workspace views chosen in Settings: only enabled ones are shown, and Pulse
+  // (Studio / Dashboard) only runs while at least one of them is enabled.
+  const enabledViews = normalizeEnabledViews(settings.enabledViews)
+  const pulseSupported = Boolean(pulseBridge || webPulse)
+  const pulseEnabled = pulseSupported && (enabledViews.studio || enabledViews.dashboard)
+  const baseViewEnabled = enabledViews.ide || enabledViews.agent
+
+  useEffect(() => {
+    pulseBridge?.setEnabled?.(pulseEnabled)
+  }, [pulseBridge, pulseEnabled])
+
+  useEffect(() => {
+    const current = pulseMode || (mode === 'agent' ? 'agent' : 'ide')
+    if (enabledViews[current] && (!pulseMode || pulseEnabled)) return
+    const order = ['ide', 'agent', ...(pulseSupported ? ['studio', 'dashboard'] : [])]
+    const next = order.find((id) => enabledViews[id])
+    if (!next) return
+    if (next === 'studio' || next === 'dashboard') {
+      selectPulseView(next)
+    } else {
+      if (pulseMode) selectPulseView(null)
+      switchMode(next === 'agent' ? 'agent' : 'editor')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabledViews.ide, enabledViews.agent, enabledViews.studio, enabledViews.dashboard, pulseMode, mode, pulseEnabled, pulseSupported])
 
   const canLeaveWorkspace = () => !requestRef.current && !savingRef.current && (
     !tabs.some(isDirty) || window.confirm('Discard unsaved files and switch workspace?')
@@ -3334,7 +3360,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       <header
         ref={topbarRef}
         onClickCapture={(event) => {
-          if (pulseMode && !event.target.closest('.modes, .window-controls-win, .window-controls-mac')) selectPulseView(null)
+          if (pulseMode && baseViewEnabled && !event.target.closest('.modes, .window-controls-win, .window-controls-mac')) selectPulseView(null)
         }}
         className={`topbar ${isMac ? 'platform-mac' : 'platform-win'} ${isElectron ? 'is-electron' : 'is-web'}`}
         onDoubleClick={(e) => {
@@ -3419,12 +3445,12 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           />
         )}
         <div className="modes" role="group" aria-label="Workspace views">
-          <button aria-pressed={!pulseMode && mode === 'editor'} className={!pulseMode && mode === 'editor' ? 'on' : ''} onClick={() => { selectPulseView(null); switchMode('editor') }}>IDE</button>
-          <button aria-pressed={!pulseMode && mode === 'agent'} className={!pulseMode && mode === 'agent' ? 'on' : ''} onClick={() => { selectPulseView(null); switchMode('agent') }}>Agent</button>
-          {(pulseBridge || webPulse) && (
+          {enabledViews.ide && <button aria-pressed={!pulseMode && mode === 'editor'} className={!pulseMode && mode === 'editor' ? 'on' : ''} onClick={() => { selectPulseView(null); switchMode('editor') }}>IDE</button>}
+          {enabledViews.agent && <button aria-pressed={!pulseMode && mode === 'agent'} className={!pulseMode && mode === 'agent' ? 'on' : ''} onClick={() => { selectPulseView(null); switchMode('agent') }}>Agent</button>}
+          {pulseEnabled && (
             <>
-              <button aria-pressed={pulseMode === 'studio'} className={pulseMode === 'studio' ? 'on' : ''} onClick={() => selectPulseView('studio')}>Studio</button>
-              <button aria-pressed={pulseMode === 'dashboard'} className={pulseMode === 'dashboard' ? 'on' : ''} onClick={() => selectPulseView('dashboard')}>Dashboard</button>
+              {enabledViews.studio && <button aria-pressed={pulseMode === 'studio'} className={pulseMode === 'studio' ? 'on' : ''} onClick={() => selectPulseView('studio')}>Studio</button>}
+              {enabledViews.dashboard && <button aria-pressed={pulseMode === 'dashboard'} className={pulseMode === 'dashboard' ? 'on' : ''} onClick={() => selectPulseView('dashboard')}>Dashboard</button>}
             </>
           )}
         </div>
@@ -3627,7 +3653,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </div>
         )}
       </header>
-      {webPulse && (
+      {webPulse && pulseEnabled && (
         <iframe
           ref={pulseFrameRef}
           onLoad={sendPulseTheme}
@@ -6071,7 +6097,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           isOpen={settingsOpen}
           onClose={() => { setSettingsOpen(false); setSettingsTab(null) }}
           initialTab={settingsTab}
-          pulseAvailable={Boolean(pulseBridge || webPulse)}
+          pulseAvailable={pulseEnabled}
           pulseSettings={pulseSettings}
           onUpdatePulseSettings={updatePulseSettings}
           allModels={allModels}

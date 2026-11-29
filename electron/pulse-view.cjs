@@ -9,6 +9,10 @@ const rendererFile = path.join(pulseRoot, 'dist', 'index.html')
 const rendererUrl = pathToFileURL(rendererFile).href
 let workspace
 let mockServer
+let hostWindow
+let enabled = false
+let lastTop = 44
+let lastTheme = null
 
 function fromMainFrame(event, contents) {
   return event.sender === contents && event.senderFrame === contents.mainFrame
@@ -21,6 +25,7 @@ const fromPulse = (event) => Boolean(workspace &&
 registerPulseServices(fromPulse)
 
 function resize() {
+  if (!workspace) return
   const { window, view, top } = workspace
   const [width, height] = window.getContentSize()
   const y = Math.min(height, Math.max(0, Math.ceil(top * window.webContents.getZoomFactor())))
@@ -31,7 +36,15 @@ function isPulseMode(mode) {
   return mode === 'studio' || mode === 'dashboard'
 }
 
+// Studio / Dashboard only run (mock API server + view) while at least one is enabled in Settings.
+ipcMain.on('ather:pulse-enable', (event, on) => {
+  if (!hostWindow || hostWindow.isDestroyed() || !fromMainFrame(event, hostWindow.webContents)) return
+  if (on) void start()
+  else stop()
+})
+
 ipcMain.on('ather:pulse-top', (event, top) => {
+  if (hostWindow && !hostWindow.isDestroyed() && fromMainFrame(event, hostWindow.webContents) && Number.isFinite(top)) lastTop = top
   if (!workspace || !fromMainFrame(event, workspace.window.webContents) || !Number.isFinite(top)) return
   workspace.top = top
   resize()
@@ -63,6 +76,7 @@ function cleanTheme(theme) {
 }
 
 ipcMain.on('ather:pulse-theme', (event, theme) => {
+  if (hostWindow && !hostWindow.isDestroyed() && fromMainFrame(event, hostWindow.webContents)) lastTheme = cleanTheme(theme)
   if (!workspace || !fromMainFrame(event, workspace.window.webContents)) return
   workspace.theme = cleanTheme(theme)
   if (workspace.rendererReady && workspace.theme) workspace.view.webContents.send('pulse:theme', workspace.theme)
@@ -123,12 +137,40 @@ ipcMain.on('pulse:view-mode', (event, mode) => {
 app.on('before-quit', () => mockServer?.kill())
 
 exports.attach = (window) => {
+  hostWindow = window
+  window.once('closed', () => {
+    stop()
+    hostWindow = undefined
+  })
+}
+
+function stop() {
+  enabled = false
+  if (workspace) {
+    const { window, view } = workspace
+    workspace = undefined
+    window.removeListener('resize', resize)
+    try { if (!window.isDestroyed()) window.contentView.removeChildView(view) } catch {}
+    if (!view.webContents.isDestroyed()) view.webContents.close()
+    if (!window.isDestroyed()) window.webContents.send('ather:pulse-mode', null)
+  }
+  if (mockServer) {
+    mockServer.kill()
+    mockServer = undefined
+  }
+}
+
+function start() {
+  const window = hostWindow
+  if (enabled || !window || window.isDestroyed()) return
+  enabled = true
   if (!mockServer) {
     mockServer = utilityProcess.fork(path.join(pulseRoot, 'server.js'), [], {
       env: { ...process.env, PORT: '3001' },
       serviceName: 'Pulse Local API',
     })
-    mockServer.once('exit', () => { mockServer = undefined })
+    const server = mockServer
+    server.once('exit', () => { if (mockServer === server) mockServer = undefined })
   }
 
   const view = new WebContentsView({
@@ -140,21 +182,17 @@ exports.attach = (window) => {
       backgroundThrottling: false,
     },
   })
-  workspace = { window, view, top: 44, mode: null, rendererReady: false }
+  workspace = { window, view, top: lastTop, mode: null, rendererReady: false, theme: lastTheme }
   window.contentView.addChildView(view)
   view.setVisible(false)
   resize()
   window.on('resize', resize)
-  window.once('closed', () => {
-    if (!view.webContents.isDestroyed()) view.webContents.close()
-    workspace = undefined
-  })
   view.webContents.on('will-navigate', (event) => event.preventDefault())
   view.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  view.webContents.on('did-start-loading', () => { workspace.rendererReady = false })
+  view.webContents.on('did-start-loading', () => { if (workspace?.view === view) workspace.rendererReady = false })
 
   const showLoadError = (message) => {
     if (view.webContents.isDestroyed()) return

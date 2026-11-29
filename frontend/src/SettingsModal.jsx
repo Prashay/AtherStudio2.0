@@ -6,7 +6,7 @@ export const SETTINGS_KEY = 'aether.settings.v1'
 export const DEFAULT_SETTINGS = {
   userName: '',
   theme: 'theme-default',
-  workbenchTheme: 'frenky-orange',
+  workbenchTheme: 'mono-graphite',
   uiDensity: 'comfortable',
   defaultModel: 'aether-spark',
   customInstructions: '',
@@ -18,8 +18,42 @@ export const DEFAULT_SETTINGS = {
   editorTabSize: 2,
   editorWordWrap: true,
   mdDefaultMode: 'reader', // 'reader' | 'split' | 'edit'
+  enabledViews: { ide: true, agent: true, studio: true, dashboard: true },
   geminiToken: '',
   openaiToken: ''
+}
+
+export const WORKSPACE_VIEWS = [
+  ['ide', 'IDE', 'Code editor, project tree, run & debug'],
+  ['agent', 'Agent', 'Workspace AI agent'],
+  ['studio', 'Studio', 'Pulse API Studio (starts the local API server)'],
+  ['dashboard', 'Dashboard', 'Pulse Dashboard (starts the local API server)']
+]
+
+// Always keep at least one view enabled.
+export function normalizeEnabledViews(value) {
+  const out = { ...DEFAULT_SETTINGS.enabledViews }
+  if (value && typeof value === 'object') {
+    for (const [id] of WORKSPACE_VIEWS) if (typeof value[id] === 'boolean') out[id] = value[id]
+  }
+  if (!WORKSPACE_VIEWS.some(([id]) => out[id])) out.ide = true
+  return out
+}
+
+export const WORKBENCH_THEMES = ['light', 'glass', 'liquid', 'mono-graphite', 'mono-slate', 'mono-ink', 'mono-stone']
+
+// Retired themes move to their closest current one.
+const RETIRED_THEMES = {
+  'frenky-orange': 'mono-stone',
+  graphite: 'mono-graphite',
+  blue: 'mono-slate',
+  dark: 'mono-ink',
+  pearl: 'light'
+}
+
+export function normalizeWorkbenchTheme(id) {
+  if (WORKBENCH_THEMES.includes(id)) return id
+  return RETIRED_THEMES[id] || DEFAULT_SETTINGS.workbenchTheme
 }
 
 export function loadSettings() {
@@ -28,7 +62,9 @@ export function loadSettings() {
     if (!raw) return { ...DEFAULT_SETTINGS }
     const saved = JSON.parse(raw)
     const loaded = { ...DEFAULT_SETTINGS, ...saved }
-    if (loaded.workbenchTheme !== 'frenky-orange' && !saved.themeAccentCustomized) {
+    loaded.enabledViews = normalizeEnabledViews(saved.enabledViews)
+    loaded.workbenchTheme = normalizeWorkbenchTheme(saved.workbenchTheme)
+    if (!saved.themeAccentCustomized) {
       loaded.theme = 'theme-default'
     }
     return loaded
@@ -226,17 +262,37 @@ export function SettingsModal({
                 </div>
 
                 <div className="settings-field">
-                  <label>Workbench Theme</label>
+                  <label>Workspace Views</label>
+                  <p className="field-desc">Choose which views appear in the top bar. Disabled views are hidden and don't run. At least one must stay on.</p>
+                  {WORKSPACE_VIEWS.map(([id, label, desc]) => {
+                    const views = normalizeEnabledViews(localSettings.enabledViews)
+                    const isLast = views[id] && WORKSPACE_VIEWS.filter(([v]) => views[v]).length === 1
+                    return (
+                      <label key={id} className="checkbox-label" title={isLast ? 'At least one view must stay enabled' : undefined}>
+                        <input
+                          type="checkbox"
+                          checked={views[id]}
+                          disabled={isLast}
+                          onChange={(e) => update('enabledViews', { ...views, [id]: e.target.checked })}
+                        />
+                        <span><strong>{label}</strong> <span className="field-desc">— {desc}</span></span>
+                      </label>
+                    )
+                  })}
+                </div>
+
+                <div className="settings-field">
+                  <label>Theme</label>
+                  <p className="field-desc">One theme for every panel: IDE, Agent, Studio and Dashboard.</p>
                   <div className="theme-grid">
                     {[
-                      ['frenky-orange', 'Frenky Orange', '#292523'],
-                      ['graphite', 'Graphite Glass', '#424344'],
-                      ['blue', 'Midnight Blue', '#141c30'],
-                      ['dark', 'Deep Charcoal', '#151822'],
                       ['light', 'Apple Light', '#f5f5f7'],
                       ['glass', 'Frosted Glass', '#342d29'],
-                      ['pearl', 'Pearl Glass', '#e4f0ff'],
-                      ['liquid', 'Liquid Glass', 'linear-gradient(135deg, #3a3a3c, #1c1c1e 60%, #0a84ff)']
+                      ['liquid', 'Liquid Glass', 'linear-gradient(135deg, #3a3a3c, #1c1c1e 60%, #0a84ff)'],
+                      ['mono-graphite', 'Graphite Mono', 'linear-gradient(135deg, #3a3a40, #0b0b0c 70%)'],
+                      ['mono-slate', 'Slate', 'linear-gradient(135deg, #2b3645, #0a0d12 65%, #8ea6c8)'],
+                      ['mono-ink', 'Mono Ink', 'linear-gradient(135deg, #2a2a2a, #000 70%)'],
+                      ['mono-stone', 'Warm Stone', 'linear-gradient(135deg, #3b332d, #0e0c0b 65%, #d6b48f)']
                     ].map(([id, label, color]) => {
                       const active = (localSettings.workbenchTheme || DEFAULT_SETTINGS.workbenchTheme) === id
                       return <button key={id} type="button" className={`theme-chip ${active ? 'active' : ''}`}
@@ -249,8 +305,8 @@ export function SettingsModal({
                 </div>
 
                 <div className="settings-field">
-                  <label>Color Accent &amp; Aura Theme</label>
-                  <p className="field-desc">Use the theme’s colors or choose your own accent. The theme keeps its wallpaper and surface effects.</p>
+                  <label>Accent Color</label>
+                  <p className="field-desc">Use the theme’s colors or choose your own accent. Applies to every panel; the theme keeps its wallpaper and surface effects.</p>
                   <div className="theme-grid">
                     {[
                       { id: 'theme-default', label: 'Theme Default', color: 'conic-gradient(#d9ed52, #3b82f6, #ff7624, #d9ed52)' },
@@ -553,34 +609,10 @@ export function SettingsModal({
                   return (
                     <>
                       <p className="field-desc studio-live-note"><PopIcon name="zap" size={13} /> Changes apply to Studio and Dashboard instantly.</p>
-
-                      <div className="settings-field">
-                        <label className="settings-switch-row">
-                          <span>
-                            <strong>Match IDE theme</strong>
-                            <span className="field-desc">Studio and Dashboard use the IDE's look, accent and font.</span>
-                          </span>
-                          <input type="checkbox" className="settings-switch" checked={ps.followIde !== false}
-                            onChange={(e) => send({ followIde: e.target.checked })} />
-                        </label>
-                      </div>
-
-                      <div className="settings-field">
-                        <label>Studio Theme</label>
-                        <p className="field-desc">{ps.followIde !== false ? 'Used when "Match IDE theme" is off. Picking one turns matching off.' : 'Theme for Studio and Dashboard.'}</p>
-                        <div className="theme-grid">
-                          {(ps.themes || []).map((t) => {
-                            const active = ps.followIde === false && ps.theme === t.id
-                            return (
-                              <button key={t.id} type="button" className={`theme-chip ${active ? 'active' : ''}`} aria-pressed={active}
-                                onClick={() => send({ theme: t.id, followIde: false })}>
-                                <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${t.cardBg || t.bg}, ${t.bg} 60%, ${t.accent})` }} />
-                                <span className="theme-name">{t.name}</span>
-                              </button>
-                            )
-                          })}
-                        </div>
-                      </div>
+                      <p className="field-desc">
+                        Theme and colors are set once for every panel under{' '}
+                        <button type="button" className="ghost tiny" onClick={() => setActiveTab('general')}>General &amp; Theme</button>
+                      </p>
 
                       <div className="settings-field">
                         <label>Interface Font</label>

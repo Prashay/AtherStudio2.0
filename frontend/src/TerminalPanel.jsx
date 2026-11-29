@@ -14,6 +14,15 @@ function cssVar(name, fallback) {
 function terminalTheme() {
   const light = /^(light|pearl)$/.test(document.documentElement.dataset.workbenchTheme || '')
   const accent = cssVar('--ui-accent', '#ff7624')
+  const mono = /^mono-/.test(document.documentElement.dataset.workbenchTheme || '')
+  if (mono) {
+    const fg = cssVar('--theme-text', '#f4f4f5')
+    return {
+      background: '#00000000', foreground: fg, cursor: fg, cursorAccent: '#000000', selectionBackground: '#ffffff26',
+      black: '#2a2a2e', red: '#d08a8a', green: '#a3b8a0', yellow: '#cbbf9a', blue: '#9aaac0', magenta: '#b5a3bd', cyan: '#9fb8b8', white: '#c8c8cc',
+      brightBlack: '#6b6b72', brightRed: '#e0a3a3', brightGreen: '#bccdb9', brightYellow: '#dcd2b2', brightBlue: '#b3c1d4', brightMagenta: '#c9bacf', brightCyan: '#b7cccc', brightWhite: '#f4f4f5'
+    }
+  }
   return light ? {
     background: '#00000000', foreground: '#1d1d1f', cursor: accent, cursorAccent: '#ffffff', selectionBackground: '#0071e333',
     black: '#1d1d1f', red: '#c4302b', green: '#2f7d32', yellow: '#9a6700', blue: '#0057b8', magenta: '#8e3ab0', cyan: '#00798c', white: '#6e6e73',

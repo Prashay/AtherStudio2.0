@@ -101,6 +101,15 @@ function findPath(nodes: TreeNode[], id: string, acc: string[]): string[] | null
 }
 
 
+// Dashboard panels per IDE theme (see overviewStyle below).
+const IDE_OVERVIEW: Record<string, "glass" | "pearl" | "graphite" | "combined" | undefined> = {
+  glass: "glass",
+  "mono-graphite": "graphite",
+  "mono-slate": "pearl",
+  "mono-stone": "glass",
+  "mono-ink": "combined",
+};
+
 export default function App({ initialData }: { initialData: AppData }) {
   const [data, setData] = useState(initialData);
   const [workspaceSaveError, setWorkspaceSaveError] = useState(false);
@@ -498,10 +507,12 @@ export default function App({ initialData }: { initialData: AppData }) {
 
   // ── Embedded in the Aether IDE: shared look + one common Settings page ──
   const embeddedInIde = Boolean(window.pulseDesktop?.isDesktop) || (typeof window !== "undefined" && window.parent !== window);
-  const [followIde, setFollowIde] = useState<boolean>(() => localStorage.getItem("pulse_follow_ide") !== "0");
+  // Inside the IDE there is one theme for every panel: Studio and Dashboard always follow it.
+  const [followIde, setFollowIde] = useState<boolean>(() => embeddedInIde || localStorage.getItem("pulse_follow_ide") !== "0");
   const followIdeRef = useRef(followIde);
   followIdeRef.current = followIde;
   const lastIdeTheme = useRef<IdeTheme | null>(null);
+  const [ideThemeName, setIdeThemeName] = useState<string | null>(null);
 
   const applyIdeLook = useCallback((ide: IdeTheme | null) => {
     const root = document.documentElement;
@@ -536,10 +547,12 @@ export default function App({ initialData }: { initialData: AppData }) {
     applyIdeLook(lastIdeTheme.current);
   }, [followIde, theme, applyIdeLook]);
 
+
   useEffect(() => {
     const receive = (ide: IdeTheme | null | undefined) => {
       if (!ide || typeof ide !== "object") return;
       lastIdeTheme.current = ide;
+      setIdeThemeName(typeof ide.ideTheme === "string" ? ide.ideTheme : null);
       applyIdeLook(ide);
     };
     const offDesktop = window.pulseDesktop?.onTheme?.(receive);
@@ -583,14 +596,7 @@ export default function App({ initialData }: { initialData: AppData }) {
     const onUpdate = (patch: PulseSettingsPatch) => {
       if (!patch || typeof patch !== "object") return;
       const h = settingsHandlers.current;
-      if (patch.theme && THEME_PRESETS.some((preset) => preset.id === patch.theme)) {
-        setTheme(patch.theme);
-        localStorage.setItem("pulse_theme", patch.theme);
-      }
-      if (typeof patch.followIde === "boolean") {
-        setFollowIde(patch.followIde);
-        localStorage.setItem("pulse_follow_ide", patch.followIde ? "1" : "0");
-      }
+      // Theme is owned by the IDE's single theme setting; theme/followIde patches are ignored here.
       if (patch.panelLayout === "response-bottom" || patch.panelLayout === "response-right") h.handleUpdatePanelLayout(patch.panelLayout);
       if (patch.fontSettings && typeof patch.fontSettings === "object") {
         const f = patch.fontSettings;
@@ -1734,8 +1740,8 @@ export default function App({ initialData }: { initialData: AppData }) {
             )}
           </div>
 
-          {/* Quick Theme Toggle (Click cycles themes, or open full Theme tab in Settings) */}
-          <button
+          {/* Quick Theme Toggle (standalone only — inside the IDE the theme comes from IDE Settings) */}
+          {!embeddedInIde && <button
             className="top-theme-quick-btn"
             title={`Current theme: ${THEME_PRESETS.find((preset) => preset.id === theme)?.name}. Click to cycle themes, or customize in Settings.`}
             onClick={() => {
@@ -1769,7 +1775,7 @@ export default function App({ initialData }: { initialData: AppData }) {
                 <circle cx="12" cy="12" r="4" />
               </svg>
             )}
-          </button>
+          </button>}
 
           {/* Settings Button: Preferences, Themes, Typography & Layout */}
           <button
@@ -1958,7 +1964,15 @@ export default function App({ initialData }: { initialData: AppData }) {
         />
         {viewMode === "dashboard" ? (
           <DashboardView
-            overviewStyle={theme === "glass" || theme === "pearl" || theme === "graphite" ? theme : undefined}
+            overviewStyle={
+              // Inside the IDE the dashboard panels follow the IDE theme. Each mono theme keeps the
+              // panels of the theme it replaced: Graphite Mono ← Graphite Glass, Slate ← Pearl Glass,
+              // Warm Stone ← Frenky Orange (Glass panels), Mono Ink ← all panels combined.
+              embeddedInIde && followIde && ideThemeName
+                ? IDE_OVERVIEW[ideThemeName]
+                : theme === "glass" || theme === "pearl" || theme === "graphite" ? theme : undefined
+            }
+            monoTone={embeddedInIde && followIde && Boolean(ideThemeName?.startsWith("mono-"))}
             collections={data.collections}
             environments={data.environments}
             activeEnvId={data.activeEnvId}

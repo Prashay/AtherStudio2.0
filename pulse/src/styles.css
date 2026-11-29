@@ -9692,3 +9692,187 @@ html[data-ide-synced] :is(.btn-primary, .primary, .send-btn) { color: var(--acce
 :is(button, a, span, strong, div) > .pop-icon:first-child:not(:only-child) { margin-right: 6px; }
 /* When following the IDE, the IDE font is the default (a font picked in Settings still wins). */
 html[data-ide-synced] { --font: var(--ide-font, "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif); }
+
+/* ═════════ Mono themes from the IDE (Graphite Mono, Slate, Mono Ink, Warm Stone) ═════════
+   Quiet monochrome glass over a static haze; HTTP methods become plain gray labels. */
+html[data-ide-theme="mono-graphite"] {
+  --bg: #0b0b0c; --bg-1: #121214; --bg-2: #18181b; --bg-3: #232327; --bg-4: #2c2c31;
+  --text: #f4f4f5; --text-dim: #c4c4c8; --text-mute: #8b8b93;
+  --mono-haze-1: rgba(72, 72, 82, 0.55); --mono-haze-2: rgba(52, 52, 58, 0.5);
+}
+html[data-ide-theme="mono-slate"] {
+  --bg: #0a0d12; --bg-1: #10141b; --bg-2: #141921; --bg-3: #1d2430; --bg-4: #263040;
+  --text: #e8edf4; --text-dim: #b7c0cc; --text-mute: #7d8a9c;
+  --mono-haze-1: rgba(43, 54, 69, 0.75); --mono-haze-2: rgba(31, 39, 51, 0.7);
+}
+html[data-ide-theme="mono-ink"] {
+  --bg: #000000; --bg-1: #080808; --bg-2: #0e0e0e; --bg-3: #1a1a1a; --bg-4: #242424;
+  --text: #ffffff; --text-dim: #bdbdbd; --text-mute: #7a7a7a;
+  --mono-haze-1: rgba(38, 38, 38, 0.8); --mono-haze-2: rgba(26, 26, 26, 0.8);
+}
+html[data-ide-theme="mono-stone"] {
+  --bg: #0e0c0b; --bg-1: #161311; --bg-2: #1e1b19; --bg-3: #2a2623; --bg-4: #35302c;
+  --text: #f3eee9; --text-dim: #c9c1b9; --text-mute: #8f857c;
+  --mono-haze-1: rgba(59, 51, 45, 0.75); --mono-haze-2: rgba(42, 36, 32, 0.7);
+}
+html[data-ide-theme^="mono-"] {
+  color-scheme: dark;
+  --bg-hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --bg-active: color-mix(in srgb, var(--text) 11%, transparent);
+  --border: color-mix(in srgb, var(--text) 13%, transparent);
+  --border-soft: color-mix(in srgb, var(--text) 8%, transparent);
+  --ok: #a3b8a0; --warn: #cbbf9a; --err: #d08a8a; --info: #9aaac0;
+  --mono-glass: color-mix(in srgb, var(--bg-2) 62%, transparent);
+}
+html[data-ide-theme^="mono-"] .app {
+  background:
+    radial-gradient(42% 50% at 6% 0%, var(--mono-haze-1), transparent 70%),
+    radial-gradient(46% 56% at 100% 100%, var(--mono-haze-2), transparent 70%),
+    var(--bg) !important;
+}
+html[data-ide-theme^="mono-"] .dashboard-container { background: transparent; }
+@property --mono-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --mono-ox { syntax: '<percentage>'; inherits: false; initial-value: 30%; }
+@property --mono-oy { syntax: '<percentage>'; inherits: false; initial-value: 35%; }
+html[data-ide-theme^="mono-"] :is(.topbar, .sidebar, .app-footer, .right-sidebar-panel, .kpi-card, .dash-card, .dash-hero, .workspace) {
+  background: var(--mono-glass) !important;
+  border-color: var(--border-soft) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+/* Request/response panes sit on solid backgrounds that would hide the spotlight: give them their own. */
+html[data-ide-theme^="mono-"] .pane-body {
+  background: color-mix(in srgb, var(--bg-2) 72%, transparent) !important;
+}
+/* Dim light that slowly travels around the edge of the main workspace (Studio) */
+html[data-ide-theme^="mono-"] .workspace { position: relative; }
+html[data-ide-theme^="mono-"] .workspace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--mono-angle),
+    transparent 0 72%,
+    color-mix(in srgb, var(--accent) 22%, transparent) 84%,
+    color-mix(in srgb, var(--text) 30%, transparent) 88%,
+    transparent 96%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: pulse-mono-edge-spin 30s linear infinite;
+}
+/* Soft beam sweeping across the inside, its centre drifting slowly around (never pinned to the middle).
+   Studio: over the workspace. Dashboard: a fixed layer behind the scrolling dashboard. */
+html[data-ide-theme^="mono-"] .workspace::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--mono-angle) at var(--mono-ox) var(--mono-oy),
+    transparent 0 70%,
+    color-mix(in srgb, var(--text) 2%, transparent) 78%,
+    color-mix(in srgb, var(--text) 7%, transparent) 88%,
+    transparent 97%);
+  mix-blend-mode: screen;
+  animation: pulse-mono-edge-spin 30s linear infinite, pulse-mono-beam-drift 80s ease-in-out infinite;
+}
+html[data-ide-theme^="mono-"] .dashboard-container {
+  background: conic-gradient(from var(--mono-angle) at var(--mono-ox) var(--mono-oy),
+    transparent 0 70%,
+    color-mix(in srgb, var(--text) 2%, transparent) 78%,
+    color-mix(in srgb, var(--text) 7%, transparent) 88%,
+    transparent 97%) fixed no-repeat, transparent;
+  animation: pulse-mono-edge-spin 30s linear infinite, pulse-mono-beam-drift 80s ease-in-out infinite;
+}
+@keyframes pulse-mono-edge-spin { to { --mono-angle: 360deg; } }
+@keyframes pulse-mono-beam-drift {
+  0%, 100% { --mono-ox: 30%; --mono-oy: 35%; }
+  25% { --mono-ox: 68%; --mono-oy: 26%; }
+  50% { --mono-ox: 74%; --mono-oy: 70%; }
+  75% { --mono-ox: 34%; --mono-oy: 72%; }
+}
+/* Dashboard layout merged from the retired Graphite Glass theme (structure only, no colours) */
+html[data-ide-theme^="mono-"] :is(.dash-hero, .dash-card) { padding: 12px; }
+html[data-ide-theme^="mono-"] .dash-title { color: var(--text); font-size: clamp(19px, 2.3vw, 30px); }
+/* Each mono theme keeps the dashboard panels of the theme it replaced:
+   Graphite Mono → Graphite layout, Slate → Pearl layout, Warm Stone → Glass layout, Mono Ink → combined. */
+
+/* Graphite layout (Graphite Mono): outcomes beside compact summary cards, then trend + method wheel */
+html[data-ide-theme^="mono-"] .overview-graphite:not(.overview-combined) {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 9px;
+}
+html[data-ide-theme^="mono-"] .overview-graphite:not(.overview-combined) .overview-workspace {
+  grid-column: 2;
+  grid-row: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+html[data-ide-theme^="mono-"] .overview-graphite:not(.overview-combined) .overview-workspace .dash-card { padding: 8px; }
+
+/* Combined layout (Mono Ink): every retired layout's panels, each in its own slot */
+html[data-ide-theme^="mono-"] .overview-combined {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-areas:
+    "outcomes  daily"
+    "workspace workspace"
+    "mostused  methods"
+    "trend     trend";
+  gap: 9px;
+}
+html[data-ide-theme^="mono-"] .overview-combined .overview-outcomes { grid-area: outcomes; }
+html[data-ide-theme^="mono-"] .overview-combined .overview-daily { grid-area: daily; }
+html[data-ide-theme^="mono-"] .overview-combined .overview-workspace { grid-area: workspace; gap: 9px; }
+html[data-ide-theme^="mono-"] .overview-combined .overview-most-used { grid-area: mostused; }
+html[data-ide-theme^="mono-"] .overview-combined .graphite-methods { grid-area: methods; }
+html[data-ide-theme^="mono-"] .overview-combined .graphite-trend { grid-area: trend; }
+html[data-ide-theme^="mono-"] .overview-combined .overview-workspace .dash-card { padding: 10px 12px; }
+
+/* Mono colours for every layout's panels (ring, segments, bars, trend) */
+html[data-ide-theme^="mono-"] .overview-mono .overview-track { background: color-mix(in srgb, var(--text) 8%, transparent); }
+html[data-ide-theme^="mono-"] .overview-mono .overview-track > span { background: var(--text-dim); }
+html[data-ide-theme^="mono-"] .overview-mono .overview-ring { background: color-mix(in srgb, var(--text) 10%, transparent); }
+html[data-ide-theme^="mono-"] .overview-mono .overview-ring span { background: var(--bg-2); color: var(--text); }
+html[data-ide-theme^="mono-"] .overview-mono { --glass-chart-track: color-mix(in srgb, var(--text) 10%, transparent); }
+html[data-ide-theme^="mono-"] .overview-mono .overview-segments span:first-child { background: var(--text-dim); }
+html[data-ide-theme^="mono-"] .overview-mono .overview-segments span:last-child { background: var(--bg-4); }
+html[data-ide-theme^="mono-"] .overview-mono .graphite-trend svg { color: var(--text-dim); }
+html[data-ide-theme^="mono-"] .dash-content-grid { gap: 10px; }
+html[data-ide-theme^="mono-"] .dash-content-grid > * { min-width: 0; }
+html[data-ide-theme^="mono-"] :is(.collection-card, .env-var-row) { background: color-mix(in srgb, var(--text) 5%, transparent); border-color: var(--border-soft); }
+html[data-ide-theme^="mono-"] .collection-card:hover { background: var(--bg-hover); }
+@media (max-width: 980px) {
+  html[data-ide-theme^="mono-"] .overview-combined {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "outcomes" "workspace" "daily" "mostused" "methods" "trend";
+  }
+  html[data-ide-theme^="mono-"] .overview-graphite:not(.overview-combined) { grid-template-columns: minmax(0, 1fr); }
+  html[data-ide-theme^="mono-"] .overview-graphite:not(.overview-combined) .overview-workspace { grid-column: auto; grid-row: auto; }
+}
+html[data-ide-theme^="mono-"] .kv-mode-toggle-btn { background: var(--bg-3) !important; border-color: var(--border-soft) !important; color: var(--text-dim); }
+html[data-ide-theme^="mono-"] .modal { background: color-mix(in srgb, var(--bg-2) 92%, transparent) !important; border-color: var(--border) !important; }
+html[data-ide-theme^="mono-"] :is(input, select, textarea) { background-color: color-mix(in srgb, var(--bg) 55%, transparent); border-color: var(--border-soft); color: var(--text); }
+html[data-ide-theme^="mono-"] select option { background: var(--bg-2); color: var(--text); }
+html[data-ide-theme^="mono-"] :is(input, select, textarea):focus-visible { border-color: var(--border); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 8%, transparent); outline: none; }
+html[data-ide-theme^="mono-"] :is(.method-get, .method-post, .method-put, .method-patch, .method-delete, .method-head, .method-options, .method-ws) {
+  color: var(--text-dim); background: color-mix(in srgb, var(--text) 6%, transparent); border-color: var(--border-soft);
+}
+html[data-ide-theme^="mono-"] :is(.btn-primary, .primary, .send-btn) {
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) var(--accent) !important;
+  background-size: 260% 100% !important;
+  animation: pulse-mono-sheen 4s ease-in-out infinite;
+}
+@keyframes pulse-mono-sheen { 0%, 55% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
+html[data-ide-theme^="mono-"] ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  html[data-ide-theme^="mono-"] :is(.btn-primary, .primary, .send-btn) { animation: none; }
+  html[data-ide-theme^="mono-"] .workspace::after { animation: none; opacity: .5; }
+  html[data-ide-theme^="mono-"] .workspace::before { display: none; }
+  html[data-ide-theme^="mono-"] .dashboard-container { animation: none; background: transparent; }
+}

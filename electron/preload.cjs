@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
   pulse: {
     select: (mode) => ipcRenderer.send('ather:pulse-select', mode),
+    setEnabled: (on) => ipcRenderer.send('ather:pulse-enable', Boolean(on)),
     setTop: (top) => ipcRenderer.send('ather:pulse-top', top),
     setTheme: (theme) => ipcRenderer.send('ather:pulse-theme', theme),
     getSettings: () => ipcRenderer.invoke('ather:pulse-settings-get'),
