@@ -1506,6 +1506,44 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
 :root[data-workbench-theme^="mono-"] :is(.java-import, .java-property, .java-variable, .java-json-key, .java-self, .java-xml-attr) { color: var(--syn-prop); }
 :root[data-workbench-theme^="mono-"] :is(.java-xml-punct, .java-yaml-punct) { color: var(--theme-muted); }
 
+/* Menus (right-click, New submenu, top menu, Git filters, dropdowns): theme surfaces and a quiet
+   highlight. Several of these use the accent as the hover fill with hard-coded white text, which is
+   invisible when the accent is white (Graphite Mono, Mono Ink). */
+:root[data-workbench-theme^="mono-"] .app :is(.project-context-menu, .ide-new-items, .project-context-submenu, .project-view-popup, .workbench-menu-items, .workbench-menu-bar) {
+  background: color-mix(in srgb, var(--theme-card) 94%, transparent) !important;
+  color: var(--theme-text) !important;
+  border: 1px solid var(--mono-edge-strong) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 color-mix(in srgb, var(--theme-text) 6%, transparent) !important;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+:root[data-workbench-theme^="mono-"] .app .project-context-menu .context-action-group + .context-action-group { border-top-color: var(--mono-edge); }
+:root[data-workbench-theme^="mono-"] .app :is(.project-context-menu-item, .project-context-submenu .project-context-menu-item) { color: var(--theme-text) !important; }
+:root[data-workbench-theme^="mono-"] .app :is(.context-menu-shortcut, .context-menu-arrow) { color: var(--theme-muted) !important; }
+:root[data-workbench-theme^="mono-"] .app .project-context-menu-item:disabled { color: color-mix(in srgb, var(--theme-text) 35%, transparent) !important; }
+:root[data-workbench-theme^="mono-"] .app :is(
+    .project-context-menu-item:hover:not(:disabled),
+    .project-context-menu-item.active:not(:disabled),
+    .project-context-submenu .project-context-menu-item:hover:not(:disabled),
+    .ide-new-items button:hover:not(:disabled),
+    .workbench-menu-items > button:hover:not(:disabled),
+    .vcs-filter-menu-item:hover,
+    .vcs-filter-menu-item.active,
+    .vcs-branch-action-btn:hover:not(:disabled),
+    .intellij-doc-dropdown-item:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--theme-text) 11%, transparent) !important;
+  color: var(--theme-text) !important;
+  box-shadow: inset 2px 0 0 var(--ui-accent);
+}
+:root[data-workbench-theme^="mono-"] .app :is(.project-context-menu-item:hover:not(:disabled), .project-context-menu-item.active:not(:disabled)) :is(.context-menu-shortcut, .context-menu-arrow) {
+  color: var(--theme-text) !important;
+}
+:root[data-workbench-theme^="mono-"] .app :is(.project-context-menu-item, .ide-new-items button, .workbench-menu-items > button):not(:disabled):hover .menu-glyph { color: var(--theme-text); }
+
+/* Accent-filled badges and buttons: dark ink on the accent instead of white */
+:root[data-workbench-theme^="mono-"] .app.intellij-workbench .workbench-strip button[aria-pressed="true"] { box-shadow: inset 2px 0 0 var(--ui-accent) !important; }
+:root[data-workbench-theme^="mono-"] :is(.tree-ts-mark, .intellij-class-badge, .java-run-config-dialog button.primary, .pop-choice-check) { color: var(--ui-accent-ink) !important; }
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-workbench-theme^="mono-"] .app.intellij-workbench .primary { animation: none; }
   :root[data-workbench-theme^="mono-"] .app.intellij-workbench .stage::after { animation: none; opacity: .5; }
