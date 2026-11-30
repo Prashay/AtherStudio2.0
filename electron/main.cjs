@@ -442,6 +442,8 @@ function setupApplicationMenu() {
         {
           label: 'Save',
           accelerator: 'CmdOrCtrl+S',
+          // Shown in the menu only; the key itself is handled by the renderer keymap (Settings → Keymap).
+          registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu-action', 'save')
         },
         { type: 'separator' },
@@ -465,11 +467,13 @@ function setupApplicationMenu() {
         {
           label: 'Find in File…',
           accelerator: 'CmdOrCtrl+F',
+          registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu-action', 'find-file')
         },
         {
           label: 'Search Everywhere…',
           accelerator: 'CmdOrCtrl+Shift+F',
+          registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu-action', 'search-everywhere')
         }
       ]

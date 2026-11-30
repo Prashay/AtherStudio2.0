@@ -21,6 +21,7 @@ import {
 import { executeChat } from './aiClient.js'
 import { MarkdownViewer } from './MarkdownViewer.jsx'
 import { SettingsModal, loadSettings, saveSettings, normalizeEnabledViews, normalizeWorkbenchTheme } from './SettingsModal.jsx'
+import { resolveKeymap, actionForEvent, createDoubleShiftDetector, DOUBLE_SHIFT } from './keymap.js'
 import { TaskHistoryModal, loadTaskHistory, saveTaskHistory } from './TaskHistoryModal.jsx'
 
 const iconPaths = {
@@ -667,7 +668,6 @@ export default function App() {
   const [commitSideOpen, setCommitSideOpen] = useState(false)
   const [vcsState, setVcsState] = useState(null)
   const [searchEverywhere, setSearchEverywhere] = useState(false)
-  const lastShift = useRef(0)
   const [search, setSearch] = useState('')
   const [hits, setHits] = useState([])
   const [messages, setMessages] = useState([])
@@ -810,6 +810,15 @@ export default function App() {
   const [copiedMsgIdx, setCopiedMsgIdx] = useState(null)
   const [speakingIdx, setSpeakingIdx] = useState(null)
   const [settings, setSettings] = useState(() => loadSettings())
+  // Keyboard shortcuts (Settings → Keymap): resolved bindings + display helpers for tooltips/menus
+  const keymapBindings = useMemo(() => resolveKeymap(settings.keymap), [settings.keymap])
+  const kb = (id) => {
+    const binding = keymapBindings[id]?.[0]
+    return binding ? (binding === DOUBLE_SHIFT ? 'Double Shift' : binding) : ''
+  }
+  const kbHint = (id) => (kb(id) ? ` (${kb(id)})` : '')
+  const doubleShiftRef = useRef(null)
+  if (!doubleShiftRef.current) doubleShiftRef.current = createDoubleShiftDetector()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState(null)
   const [pulseSettings, setPulseSettings] = useState(null)
@@ -1549,62 +1558,97 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     return () => restore.abort()
   }, [loadWorkspace])
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      // 1. Double Shift detection for Search Everywhere
-      if (mode !== 'chat' && e.key === 'Shift') {
-        if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          const now = Date.now()
-          if (now - lastShift.current < 500 && now - lastShift.current > 40) {
-            e.preventDefault()
-            setSearchEverywhere(true)
-            lastShift.current = 0
-            return
-          } else {
-            lastShift.current = now
-          }
-        }
-      } else if (e.key !== 'Shift') {
-        lastShift.current = 0
-      }
-
-      // 2. Global Search Everywhere shortcuts (Ctrl+Shift+F / Cmd+Shift+F or Ctrl+P / Cmd+P)
-      if ((e.ctrlKey || e.metaKey) && (
-        (e.shiftKey && e.key.toLowerCase() === 'f') ||
-        (!e.shiftKey && e.key.toLowerCase() === 'p')
-      )) {
-        if (mode !== 'chat') {
-          e.preventDefault()
-          setSearchEverywhere(true)
-          return
-        }
-      }
-
-      // 3. In-File Search (Ctrl+F / Cmd+F without Shift)
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !e.shiftKey) {
-        // Prevent default browser find dialog so the editor's find widget activates
-        e.preventDefault()
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
-        e.preventDefault()
-        setLeftOpen((v) => !v)
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
-        e.preventDefault()
-        if (mode === 'chat') return
-        setPane(rightOpen ? 'editor' : 'chat')
-        setRightOpen(!rightOpen)
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o' && mode !== 'chat') {
-        e.preventDefault()
+  // ── Global keyboard shortcuts, driven by the keymap (Settings → Keymap) ──
+  // Editor-only actions are handled inside CodeEditor; it stops the event so nothing runs twice.
+  const runGlobalAction = (action) => {
+    switch (action) {
+      case 'searchEverywhere':
+        if (mode === 'chat') return false
+        setSearchEverywhere(true)
+        return true
+      case 'saveFile':
+        if (mode === 'chat' || !current) return false
+        saveFile()
+        return true
+      case 'closeTab':
+        if (mode === 'chat' || !current) return false
+        closeEditorTabs(current.path)
+        return true
+      case 'openFiles':
+        if (mode === 'chat') return false
         setLeftOpen(true)
         if (window.innerWidth <= 860) setPane('files')
         importFiles(filesInputRef)
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === ',') {
-        e.preventDefault()
+        return true
+      case 'toggleFileTree':
+        setLeftOpen((v) => !v)
+        return true
+      case 'toggleAssistant':
+        if (mode === 'chat') return true
+        setPane(rightOpen ? 'editor' : 'chat')
+        setRightOpen(!rightOpen)
+        return true
+      case 'toggleTerminal':
+        toggleTerminal()
+        return true
+      case 'openSettings':
         setSettingsOpen((v) => !v)
+        return true
+      case 'runApp':
+        if (mode === 'chat') return false
+        void executeApplication(false)
+        return true
+      case 'debugApp':
+        if (mode === 'chat' || !selectedLaunch) return false
+        void executeApplication(true)
+        return true
+      case 'stopApp':
+        stopApplication()
+        return true
+      case 'toggleRunPanel':
+        toggleMavenPanel('run')
+        return true
+      case 'toggleDebugPanel':
+        if (selectedLaunch) void executeApplication(true, selectedLaunch)
+        else toggleMavenPanel('debug')
+        return true
+      case 'commit':
+        setLeftOpen(true)
+        setCommitSideOpen(true)
+        return true
+      case 'openGitPanel':
+        setVcsOpen(true)
+        setMavenOpen(false)
+        setTerminalOpen(false)
+        return true
+      case 'toggleGitLog':
+        toggleVcsLog()
+        return true
+      case 'gitPull':
+        if (!workspace.root || !vcsState?.isRepo) return false
+        fetch('/api/vcs/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'pull' })
+        }).then(() => refreshVcsStatus()).catch(() => {})
+        return true
+      default:
+        return false
+    }
+  }
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Double-tap Shift (IntelliJ Search Everywhere), when bound in the keymap
+      const doubleShift = doubleShiftRef.current(e)
+      if (doubleShift && mode !== 'chat' && keymapBindings.searchEverywhere?.includes(DOUBLE_SHIFT)) {
+        e.preventDefault()
+        setSearchEverywhere(true)
+        return
       }
+      if (e.defaultPrevented) return
+      const action = actionForEvent(e, keymapBindings, 'global')
+      if (action && runGlobalAction(action)) e.preventDefault()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -1790,16 +1834,6 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     typeof dirty[tab.path] === 'string' && dirty[tab.path] !== tab.content
   )
 
-  useEffect(() => {
-    const handleSave = (event) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's' || mode === 'chat' || !current) return
-      event.preventDefault()
-      saveFile()
-    }
-    window.addEventListener('keydown', handleSave)
-    return () => window.removeEventListener('keydown', handleSave)
-  })
-
   const closeEditorTabs = (path, closeOthers = false, scope = 'single') => {
     const index = tabs.findIndex((tab) => tab.path === path)
     if (savingRef.current || index < 0) return
@@ -1830,16 +1864,6 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     }
     setDirty((previous) => Object.fromEntries(Object.entries(previous).filter(([file]) => !closedPaths.has(file))))
   }
-
-  useEffect(() => {
-    const handleClose = (event) => {
-      if (!event.ctrlKey || event.altKey || event.shiftKey || event.key !== 'F4' || mode === 'chat' || !current) return
-      event.preventDefault()
-      closeEditorTabs(current.path)
-    }
-    window.addEventListener('keydown', handleClose)
-    return () => window.removeEventListener('keydown', handleClose)
-  })
 
   const persistVault = (next) => {
     setVault(next)
@@ -2337,50 +2361,6 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     }
   }
 
-  useEffect(() => {
-    const onGlobalKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k' && !e.shiftKey) {
-        e.preventDefault()
-        setLeftOpen(true)
-        setCommitSideOpen(true)
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setVcsOpen(true)
-        setMavenOpen(false)
-        setTerminalOpen(false)
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '4') {
-        e.preventDefault()
-        toggleMavenPanel('run')
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '5') {
-        e.preventDefault()
-        if (selectedLaunch) void executeApplication(true, selectedLaunch)
-        else toggleMavenPanel('debug')
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'F12' || e.code === 'F12')) {
-        e.preventDefault()
-        toggleTerminal()
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '9') {
-        e.preventDefault()
-        toggleVcsLog()
-      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === '`') {
-        e.preventDefault()
-        toggleTerminal()
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'F2' || e.code === 'F2')) {
-        e.preventDefault()
-        stopApplication()
-      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 't') {
-        if (workspace.root && vcsState?.isRepo) {
-          e.preventDefault()
-          fetch('/api/vcs/action', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'pull' })
-          }).then(() => refreshVcsStatus()).catch(() => {})
-        }
-      }
-    }
-    window.addEventListener('keydown', onGlobalKeyDown)
-    return () => window.removeEventListener('keydown', onGlobalKeyDown)
-  }, [workspace.root, vcsState?.isRepo, refreshVcsStatus, mavenOpen, vcsOpen, terminalOpen, selectedLaunch])
   const toggleAssistant = () => {
     setMavenSideOpen(false)
     switchMode(rightOpen && mode === 'editor' ? 'editor' : 'chat')
@@ -3037,20 +3017,20 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     ],
     [
       { label: 'Find Usages', shortcut: 'Alt+F7', action: () => setSearchEverywhere(true) },
-      { label: 'Find in Files…', shortcut: 'Ctrl+Shift+F', action: () => setSearchEverywhere(true), icon: 'search' },
+      { label: 'Find in Files…', shortcut: kb('searchEverywhere'), action: () => setSearchEverywhere(true), icon: 'search' },
       { label: 'Replace in Files…', shortcut: 'Ctrl+Shift+R', action: () => setSearchEverywhere(true) }
     ],
     [
       { label: 'Rename…', shortcut: 'Shift+F6', action: () => renameProjectItem(contextNode) }
     ],
     [
-      { label: 'Reformat Code', shortcut: 'Ctrl+Alt+L', action: () => setImportNotice('Format ' + contextNode.name) },
+      { label: 'Reformat Code', shortcut: kb('formatCode'), action: () => setImportNotice('Format ' + contextNode.name) },
       { label: 'Optimize Imports', shortcut: 'Ctrl+Alt+O', action: () => setImportNotice('Optimize imports in ' + contextNode.name) },
       { label: 'Delete…', shortcut: 'Delete', action: () => confirmProjectFileDelete(contextNode), icon: 'trash' }
     ],
     ...(contextMain ? [[
-      { label: `Run '${contextMain.className.split('.').at(-1)}.main()'`, shortcut: 'Shift+F10', action: () => executeApplication(false, contextMain), icon: 'play' },
-      { label: `Debug '${contextMain.className.split('.').at(-1)}.main()'`, shortcut: 'Shift+F9', action: () => executeApplication(true, contextMain), icon: 'debug' },
+      { label: `Run '${contextMain.className.split('.').at(-1)}.main()'`, shortcut: kb('runApp'), action: () => executeApplication(false, contextMain), icon: 'play' },
+      { label: `Debug '${contextMain.className.split('.').at(-1)}.main()'`, shortcut: kb('debugApp'), action: () => executeApplication(true, contextMain), icon: 'debug' },
       { label: 'Edit Run/Debug Configuration…', action: () => { setLaunchTarget(contextMain.path); showRun() }, icon: 'execute' }
     ]] : []),
     [
@@ -3074,7 +3054,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     // Group 3: Search / Analyze
     [
       { label: 'Find Usages', shortcut: 'Alt+F7', action: () => setSearchEverywhere(true) },
-      { label: 'Find in Files…', shortcut: 'Ctrl+Shift+F', action: () => setSearchEverywhere(true), icon: 'search' },
+      { label: 'Find in Files…', shortcut: kb('searchEverywhere'), action: () => setSearchEverywhere(true), icon: 'search' },
       { label: 'Replace in Files…', shortcut: 'Ctrl+Shift+R', action: () => setSearchEverywhere(true) },
       { label: 'Analyze', submenu: 'analyze' }
     ],
@@ -3086,7 +3066,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     ],
     // Group 5: Code / Maintenance / Delete
     [
-      { label: 'Reformat Code', shortcut: 'Ctrl+Alt+L', action: () => setImportNotice('Reformat code in ' + (contextNode.name || 'folder')) },
+      { label: 'Reformat Code', shortcut: kb('formatCode'), action: () => setImportNotice('Reformat code in ' + (contextNode.name || 'folder')) },
       { label: 'Optimize Imports', shortcut: 'Ctrl+Alt+O', action: () => setImportNotice('Optimize imports in ' + (contextNode.name || 'folder')) },
       { label: 'Delete…', shortcut: 'Delete', action: () => confirmProjectFileDelete(contextNode), icon: 'trash' }
     ],
@@ -3135,10 +3115,10 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     Run: [['Run Application…', () => executeApplication(false)], ['Run / Debug Configurations…', showRun]],
     Tools: [['Maven Terminal', toggleTerminal], ['Agent', () => switchMode('agent')], ['Provider Keys…', () => setVaultOpen(true)]],
     VCS: [
-      ['Commit… (Ctrl+K)', toggleCommitSide],
+      [`Commit…${kbHint('commit')}`, toggleCommitSide],
       ['Git Log & Branches', () => { setVcsOpen(true); setMavenOpen(false) }],
-      ['Update Project (Pull) (Ctrl+T)', vcsState?.isRepo ? () => fetch('/api/vcs/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pull' }) }).then(() => refreshVcsStatus()) : null],
-      ['Push… (Ctrl+Shift+K)', vcsState?.isRepo ? () => fetch('/api/vcs/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'push' }) }).then(() => refreshVcsStatus()) : null],
+      [`Update Project (Pull)${kbHint('gitPull')}`, vcsState?.isRepo ? () => fetch('/api/vcs/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pull' }) }).then(() => refreshVcsStatus()) : null],
+      ['Push…', vcsState?.isRepo ? () => fetch('/api/vcs/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'push' }) }).then(() => refreshVcsStatus()) : null],
       ['Fetch', vcsState?.isRepo ? () => fetch('/api/vcs/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'fetch' }) }).then(() => refreshVcsStatus()) : null]
     ],
     Window: [['Toggle Project', toggleProject], ['Toggle Assistant', toggleAssistant]],
@@ -3464,10 +3444,10 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               {launchCatalog.applications.map((item) => <option key={item.path} value={item.path}>{item.className.split('.').at(-1)}</option>)}
               <option value=":configure">Edit Configurations…</option>
             </select>
-            <button className="ghost run-toggle" onClick={() => executeApplication(false)} aria-label="Run application" title="Run (Shift+F10)">
+            <button className="ghost run-toggle" onClick={() => executeApplication(false)} aria-label="Run application" title={`Run${kbHint('runApp')}`}>
               <TreeIcon name="play" />
             </button>
-            <button className="ghost run-toggle" onClick={() => executeApplication(true)} disabled={!selectedLaunch} aria-label="Debug application" title="Debug (Shift+F9)">
+            <button className="ghost run-toggle" onClick={() => executeApplication(true)} disabled={!selectedLaunch} aria-label="Debug application" title={`Debug${kbHint('debugApp')}`}>
               <TreeIcon name="debug" />
             </button>
             <button
@@ -3475,7 +3455,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               onClick={stopApplication}
               disabled={!appRunning}
               aria-label="Stop running application"
-              title={appRunning ? 'Stop (Ctrl+F2)' : 'Stop (no application running)'}
+              title={appRunning ? `Stop${kbHint('stopApp')}` : 'Stop (no application running)'}
             >
               <TreeIcon name="stop" />
             </button>
@@ -3552,7 +3532,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <button
             className={`${leftOpen ? 'ghost' : 'primary'} panel-toggle-btn ${leftOpen ? 'on' : ''}`}
             onClick={() => setLeftOpen((v) => !v)}
-            title={leftOpen ? "Hide File Tree (Ctrl+B)" : "Open File Tree (Ctrl+B)"}
+            title={leftOpen ? `Hide File Tree${kbHint('toggleFileTree')}` : `Open File Tree${kbHint('toggleFileTree')}`}
           >
             <span className="panel-ico"><PopIcon name="sidebar" size={15} /></span>
             <span className="panel-btn-label">{leftOpen ? 'Files' : 'Open Files'}</span>
@@ -3561,7 +3541,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             className={`${rightOpen ? 'ghost' : 'primary'} panel-toggle-btn ${rightOpen ? 'on' : ''}`}
             onClick={() => { if (rightOpen && mode !== 'agent') switchMode('editor'); else switchMode('chat') }}
             hidden={mode === 'chat'}
-            title={rightOpen ? 'Hide Assistant (Ctrl+J)' : 'Open Assistant (Ctrl+J)'}
+            title={rightOpen ? `Hide Assistant${kbHint('toggleAssistant')}` : `Open Assistant${kbHint('toggleAssistant')}`}
           >
             <span className="panel-ico"><PopIcon name="panelRight" size={15} /></span>
             <span className="panel-btn-label">AI Chat</span>
@@ -3683,8 +3663,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         }}
       >
         <nav className="workbench-strip project-strip" aria-label="Project tools">
-          <button type="button" aria-label="Toggle Project" title="Project (Ctrl+B)" aria-pressed={leftOpen && !commitSideOpen} onClick={toggleProject}><PopIcon name="sidebar" size={16} /></button>
-          <button type="button" aria-label="Commit" title="Commit (Ctrl+K)" aria-pressed={leftOpen && commitSideOpen} onClick={toggleCommitSide}>
+          <button type="button" aria-label="Toggle Project" title={`Project${kbHint('toggleFileTree')}`} aria-pressed={leftOpen && !commitSideOpen} onClick={toggleProject}><PopIcon name="sidebar" size={16} /></button>
+          <button type="button" aria-label="Commit" title={`Commit${kbHint('commit')}`} aria-pressed={leftOpen && commitSideOpen} onClick={toggleCommitSide}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="4" />
               <line x1="2" y1="12" x2="8" y2="12" />
@@ -3704,8 +3684,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         <nav className="workbench-strip bottom-tools-strip" aria-label="Bottom tools">
           <button
             type="button"
-            aria-label="Run (Alt+4)"
-            title="Run Application (Alt+4)"
+            aria-label={`Run${kbHint('toggleRunPanel')}`}
+            title={`Run Application${kbHint('toggleRunPanel')}`}
             className={mavenOpen && !terminalOpen && !vcsOpen && mavenMode === 'run' ? 'active' : ''}
             aria-pressed={mavenOpen && !terminalOpen && !vcsOpen && mavenMode === 'run'}
             onClick={() => {
@@ -3724,8 +3704,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </button>
           <button
             type="button"
-            aria-label="Debug (Alt+5)"
-            title="Debug Application (Alt+5)"
+            aria-label={`Debug${kbHint('toggleDebugPanel')}`}
+            title={`Debug Application${kbHint('toggleDebugPanel')}`}
             className={mavenOpen && !terminalOpen && !vcsOpen && mavenMode === 'debug' ? 'active' : ''}
             aria-pressed={mavenOpen && !terminalOpen && !vcsOpen && mavenMode === 'debug'}
             onClick={() => {
@@ -3763,8 +3743,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </button>
           <button
             type="button"
-            aria-label="Terminal (Alt+F12)"
-            title="Terminal (Alt+F12)"
+            aria-label={`Terminal${kbHint('toggleTerminal')}`}
+            title={`Terminal${kbHint('toggleTerminal')}`}
             aria-pressed={terminalOpen}
             onClick={toggleTerminal}
           >
@@ -3772,8 +3752,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </button>
           <button
             type="button"
-            aria-label="Git Version Control (Alt+9)"
-            title="Git Version Control (Alt+9)"
+            aria-label={`Git Version Control${kbHint('toggleGitLog')}`}
+            title={`Git Version Control${kbHint('toggleGitLog')}`}
             aria-pressed={vcsOpen}
             onClick={toggleVcsLog}
           >
@@ -3784,7 +3764,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <button
             className="edge-reopen-tab left"
             onClick={() => setLeftOpen(true)}
-            title="Open Files Sidebar (Ctrl+B)"
+            title={`Open Files Sidebar${kbHint('toggleFileTree')}`}
           >
             <span><PopIcon name="sidebar" size={15} /> Files</span>
           </button>
@@ -3793,7 +3773,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <button
             className="edge-reopen-tab right"
             onClick={openChat}
-            title="Open AI Chat (Ctrl+J)"
+            title={`Open AI Chat${kbHint('toggleAssistant')}`}
           >
             <span><PopIcon name="chat" size={15} /> Chat</span>
           </button>
@@ -3840,7 +3820,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       <button type="button" onClick={() => { setProjectViewPosition(null); closeProject(true) }}>Remove Project from Sidebar</button>
                     </div>, document.body
                   )}
-                  <button className="ghost tiny" onClick={() => setLeftOpen(false)} title="Hide Sidebar (Ctrl+B)"><PopIcon name="chevronLeft" size={14} /></button>
+                  <button className="ghost tiny" onClick={() => setLeftOpen(false)} title={`Hide Sidebar${kbHint('toggleFileTree')}`}><PopIcon name="chevronLeft" size={14} /></button>
                 </div>
               </>
             ) : (
@@ -3848,7 +3828,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                 <span>No Project</span>
                 <div className="side-head-actions">
                   <button className="primary tiny" onClick={openFolderPicker}>Open</button>
-                  <button className="ghost tiny" onClick={() => setLeftOpen(false)} title="Hide Sidebar (Ctrl+B)"><PopIcon name="chevronLeft" size={14} /></button>
+                  <button className="ghost tiny" onClick={() => setLeftOpen(false)} title={`Hide Sidebar${kbHint('toggleFileTree')}`}><PopIcon name="chevronLeft" size={14} /></button>
                 </div>
               </>
             )}
@@ -4501,9 +4481,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                   <button
                     className="primary tiny restore-panel-btn"
                     onClick={() => setLeftOpen(true)}
-                    title="Show Files Sidebar (Ctrl+B)"
+                    title={`Show Files Sidebar${kbHint('toggleFileTree')}`}
                   >
-                    <PopIcon name="folderOpen" size={14} /> Open Files (Ctrl+B)
+                    <PopIcon name="folderOpen" size={14} /> Open Files{kbHint('toggleFileTree')}
                   </button>
                 )}
                 <div className="editor-tab-strip" ref={editorTabStrip}>
@@ -4532,7 +4512,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                         <button
                           type="button"
                           className="editor-tab-close"
-                          title="Close (Ctrl+F4). Alt+click to close other tabs."
+                          title={`Close${kbHint('closeTab')}. Alt+click to close other tabs.`}
                           aria-label={`Close ${tab.path}. Alt+click to close other tabs.`}
                           onClick={(event) => closeEditorTabs(tab.path, event.altKey)}
                         >×</button>
@@ -4593,9 +4573,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                   <button
                     className="primary tiny restore-panel-btn"
                     onClick={openChat}
-                    title="Show AI Chat (Ctrl+J)"
+                    title={`Show AI Chat${kbHint('toggleAssistant')}`}
                   >
-                    <PopIcon name="chat" size={14} /> Open Chat (Ctrl+J)
+                    <PopIcon name="chat" size={14} /> Open Chat{kbHint('toggleAssistant')}
                   </button>
                 )}
               </div>
@@ -4625,6 +4605,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                         externalFoldedLines={editorFolds}
                         onExternalToggleFold={toggleEditorFold}
                         onValidationChange={handleValidationChange}
+                      keymap={keymapBindings}
                       />
                       <div className="editor-split-divider" />
                       <div className="editor-md-reader editor-split-right">
@@ -4653,6 +4634,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       externalFoldedLines={editorFolds}
                       onExternalToggleFold={toggleEditorFold}
                       onValidationChange={handleValidationChange}
+                      keymap={keymapBindings}
                     />
                   )}
                   <div className="editor-bar">
@@ -4777,7 +4759,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               <button
                 className="ghost tiny"
                 onClick={() => { setRightOpen(false); setPane('editor') }}
-                title="Hide AI Chat (Ctrl+J)"
+                title={`Hide AI Chat${kbHint('toggleAssistant')}`}
               >
                 <PopIcon name="close" size={14} />
               </button>

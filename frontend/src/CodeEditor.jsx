@@ -9,6 +9,7 @@ import { javaVariableActions, makeJavaTypePackagePrivate, javaMethodActions, inf
 import { javaDiagnosticTarget, javaParameterSuggestion, javaReferenceChange } from './javaDiagnosticTarget.js'
 import { validateSyntax, formatJsonSource, formatYamlSource } from './syntaxValidation.js'
 import { insertJavaImport, javaImportSuggestions, maskJavaNonCode } from './javaImports.js'
+import { actionForEvent, resolveKeymap, DEFAULT_KEYMAP } from './keymap.js'
 
 export default function CodeEditor({
   path,
@@ -30,8 +31,10 @@ export default function CodeEditor({
   outline = [],
   externalFoldedLines,
   onExternalToggleFold,
-  onValidationChange
+  onValidationChange,
+  keymap
 }) {
+  const bindings = useMemo(() => keymap || resolveKeymap(DEFAULT_KEYMAP), [keymap])
   const frame = useRef(null)
   const hintTimer = useRef(null)
   const pointerToken = useRef(null)
@@ -56,6 +59,16 @@ export default function CodeEditor({
   const [isModifierDown, setIsModifierDown] = useState(false)
   const lastMouseCoords = useRef({ x: 0, y: 0 })
   const [formatStatus, setFormatStatus] = useState(null)
+  const [javaChecking, setJavaChecking] = useState(false)
+  const [javaCheckRequest, setJavaCheckRequest] = useState(null) // { path, at } set by the hammer button
+  const latestSource = useRef(value)
+  latestSource.current = value
+  // The format result note in the corner fades after a moment.
+  useEffect(() => {
+    if (!formatStatus?.message) return
+    const timer = setTimeout(() => setFormatStatus(null), 2600)
+    return () => clearTimeout(timer)
+  }, [formatStatus])
   const [navHighlightLine, setNavHighlightLine] = useState(null)
 
   useEffect(() => {
@@ -222,11 +235,16 @@ export default function CodeEditor({
   const diagnostics = result?.diagnostics || []
   const problemCount = diagnostics.length
   const hasErrors = diagnostics.some(({ severity }) => severity === 'error')
-  const diagnosticStatus = !result ? 'pending'
+  // Java: after an edit the last compiler result no longer matches the code, so it shows as "not checked".
+  const javaStale = isJava && !javaChecking && !result
+  const diagnosticStatus = javaStale ? 'stale'
+    : !result ? 'pending'
     : hasErrors ? 'error'
     : result.error || problemCount > 0 ? 'warning'
     : 'success'
-  const diagnosticLabel = !result ? `Checking ${ext.toUpperCase() || 'syntax'}`
+  const diagnosticLabel = javaStale
+    ? validation?.path === path ? 'Not checked since your last edit' : 'Not checked yet'
+    : !result ? `Checking ${ext.toUpperCase() || 'syntax'}`
     : result.error ? 'Validation unavailable'
     : problemCount ? `${problemCount} ${isJava ? 'compiler' : 'syntax'} ${problemCount === 1 ? 'diagnostic' : 'diagnostics'}`
     : `No ${isJava ? 'compiler' : 'syntax'} errors`
@@ -241,55 +259,64 @@ export default function CodeEditor({
   const breakpoints = new Set(breakpointLines)
 
   useEffect(() => {
-    if (onValidationChange && result) {
-      onValidationChange(path, hasErrors)
-    }
-  }, [path, result, hasErrors, onValidationChange])
+    if (!onValidationChange) return
+    if (result) onValidationChange(path, hasErrors)
+    // Unchecked Java code shows no error marks (file tree, tab) until the hammer is clicked.
+    else if (javaStale) onValidationChange(path, false)
+  }, [path, result, hasErrors, javaStale, onValidationChange])
 
-  // Validation hook (Java backend compiler or multi-language client validator)
+  // Validation hook — lightweight client validators run live while typing (non-Java files).
   useEffect(() => {
     if (!isValidatable) {
       setValidation(null)
       return
     }
+    if (isJava) return
+    const timer = setTimeout(() => {
+      try {
+        const localDiagnostics = validateSyntax(path, value)
+        setValidation({ path, source: value, diagnostics: localDiagnostics })
+      } catch {
+        setValidation({ path, source: value, diagnostics: [] })
+      }
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [isValidatable, isJava, path, value])
 
-    if (isJava) {
-      const controller = new AbortController()
-      const timer = setTimeout(async () => {
-        try {
-          const response = await fetch('/api/java/validate', {
-            method: 'POST',
-            signal: controller.signal,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ file: path, source: value, workspace })
+  // Java compiler check — manual only. It never runs while typing or when a file opens; it runs only
+  // when the compile (hammer) icon in the top-right corner is clicked for this file.
+  useEffect(() => {
+    if (!isValidatable || !isJava) return
+    if (!javaCheckRequest || javaCheckRequest.path !== path) return
+    const controller = new AbortController()
+    setJavaChecking(true)
+    const timer = setTimeout(async () => {
+      const source = latestSource.current
+      try {
+        const response = await fetch('/api/java/validate', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file: path, source, workspace })
+        })
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'Java validation is unavailable.')
+        if (!controller.signal.aborted) setValidation({ path, source, workspace, diagnostics: data.diagnostics })
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setValidation({
+            path,
+            source,
+            workspace,
+            error: error instanceof SyntaxError ? 'Java validation is unavailable.' : error.message
           })
-          const data = await response.json()
-          if (!response.ok) throw new Error(data.error || 'Java validation is unavailable.')
-          if (!controller.signal.aborted) setValidation({ path, source: value, workspace, diagnostics: data.diagnostics })
-        } catch (error) {
-          if (!controller.signal.aborted) {
-            setValidation({
-              path,
-              source: value,
-              workspace,
-              error: error instanceof SyntaxError ? 'Java validation is unavailable.' : error.message
-            })
-          }
         }
-      }, 700)
-      return () => { clearTimeout(timer); controller.abort() }
-    } else {
-      const timer = setTimeout(() => {
-        try {
-          const localDiagnostics = validateSyntax(path, value)
-          setValidation({ path, source: value, diagnostics: localDiagnostics })
-        } catch {
-          setValidation({ path, source: value, diagnostics: [] })
-        }
-      }, 350)
-      return () => clearTimeout(timer)
-    }
-  }, [isValidatable, isJava, path, value, workspace])
+      } finally {
+        if (!controller.signal.aborted) setJavaChecking(false)
+      }
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort(); setJavaChecking(false) }
+  }, [isValidatable, isJava, path, workspace, javaCheckRequest])
 
   const syncScroll = (field) => {
     if (gutter.current) gutter.current.scrollTop = field.scrollTop
@@ -808,10 +835,10 @@ export default function CodeEditor({
     setSearchMatchIndex((prev) => (prev - 1 + searchMatches.length) % searchMatches.length)
   }, [searchMatches.length])
 
-  // Global Ctrl+F / Cmd+F handler inside editor frame
+  // "Find in file" shortcut (keymap, default Ctrl+F) works anywhere while this editor is shown
   useEffect(() => {
     const handleFindKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !e.shiftKey) {
+      if (actionForEvent(e, bindings, 'editor') === 'findInFile') {
         e.preventDefault()
         e.stopPropagation()
         openSearch()
@@ -819,7 +846,7 @@ export default function CodeEditor({
     }
     window.addEventListener('keydown', handleFindKey, true)
     return () => window.removeEventListener('keydown', handleFindKey, true)
-  }, [openSearch])
+  }, [openSearch, bindings])
 
   // Track modifier keys for IntelliJ Ctrl+hover and Shift+hover hyperlinks
   useEffect(() => {
@@ -1220,6 +1247,107 @@ export default function CodeEditor({
     }
   }
 
+  // ── Line actions (duplicate / delete / move). They edit through the browser's own editing command
+  // so Ctrl+Z still undoes them. With folded regions they first unfold, since offsets would not match.
+  const editLines = (field, edit) => {
+    if ((activeFolds.size ?? activeFolds.length) > 0) {
+      activeFolds.forEach(toggleFold)
+      return
+    }
+    const text = field.value
+    const start = field.selectionStart
+    const end = field.selectionEnd
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1
+    const lastChar = end > start && text[end - 1] === '\n' ? end - 1 : end
+    let lineEnd = text.indexOf('\n', lastChar)
+    if (lineEnd < 0) lineEnd = text.length
+    edit({ text, start, end, lineStart, lineEnd })
+  }
+  const replaceRange = (field, from, to, insert) => {
+    field.focus()
+    field.setSelectionRange(from, to)
+    if (insert) {
+      if (!document.execCommand('insertText', false, insert)) field.setRangeText(insert, from, to, 'end')
+    } else if (!document.execCommand('delete')) {
+      field.setRangeText('', from, to, 'end')
+    }
+  }
+  const duplicateLine = (field) => editLines(field, ({ text, start, end, lineStart, lineEnd }) => {
+    if (start !== end) {
+      const selected = text.slice(start, end)
+      replaceRange(field, end, end, selected)
+      field.setSelectionRange(end, end + selected.length)
+      return
+    }
+    const line = text.slice(lineStart, lineEnd)
+    replaceRange(field, lineEnd, lineEnd, '\n' + line)
+    const caret = lineEnd + 1 + (start - lineStart)
+    field.setSelectionRange(caret, caret)
+  })
+  const deleteLine = (field) => editLines(field, ({ text, lineStart, lineEnd }) => {
+    if (!text) return
+    const from = lineEnd < text.length ? lineStart : Math.max(0, lineStart - 1)
+    const to = lineEnd < text.length ? lineEnd + 1 : text.length
+    if (from === to) return
+    replaceRange(field, from, to, '')
+    const caret = Math.min(from + (lineEnd < text.length ? 0 : 1), field.value.length)
+    field.setSelectionRange(caret, caret)
+  })
+  const moveLine = (field, direction) => editLines(field, ({ text, start, end, lineStart, lineEnd }) => {
+    const block = text.slice(lineStart, lineEnd)
+    if (direction < 0) {
+      if (lineStart === 0) return
+      const prevStart = text.lastIndexOf('\n', lineStart - 2) + 1
+      const prev = text.slice(prevStart, lineStart - 1)
+      replaceRange(field, prevStart, lineEnd, block + '\n' + prev)
+      field.setSelectionRange(start - prev.length - 1, end - prev.length - 1)
+    } else {
+      if (lineEnd >= text.length) return
+      let nextEnd = text.indexOf('\n', lineEnd + 1)
+      if (nextEnd < 0) nextEnd = text.length
+      const next = text.slice(lineEnd + 1, nextEnd)
+      replaceRange(field, lineStart, nextEnd, next + '\n' + block)
+      field.setSelectionRange(start + next.length + 1, end + next.length + 1)
+    }
+  })
+
+  // Runs a keymap editor action. Returns true when the key was handled.
+  const runEditorAction = (action, event) => {
+    const field = event.currentTarget
+    switch (action) {
+      case 'duplicateLine': duplicateLine(field); return true
+      case 'deleteLine': deleteLine(field); return true
+      case 'moveLineUp': moveLine(field, -1); return true
+      case 'moveLineDown': moveLine(field, 1); return true
+      case 'formatCode':
+        if (!isFormattable) return false
+        void formatDocument()
+        return true
+      case 'findInFile': openSearch(); return true
+      case 'compileCheck':
+        if (!isJava || !isValidatable) return false
+        setJavaCheckRequest({ path, at: Date.now() })
+        return true
+      case 'gotoDeclaration': {
+        const wordInfo = getWordAtOffset(field.value, field.selectionStart)
+        if (wordInfo) jumpToDefinitionOrUsage(wordInfo.word, wordInfo.start)
+        return true
+      }
+      case 'quickFix':
+        if (methodAction) { applySourceAction(methodAction); dismissHint(); return true }
+        if (declarationEdit) { applySourceAction(declarationEdit); dismissHint(); return true }
+        if (sourceAction) { applySourceAction(sourceAction); return true }
+        if (isJava && currentImport) { applyImport(currentImport.qualified); return true }
+        return false
+      case 'toggleBreakpoint':
+        if (!isJava) return false
+        onToggleBreakpoint?.(field.value.slice(0, field.selectionStart).split('\n').length)
+        return true
+      default:
+        return false
+    }
+  }
+
   // Apply full-source actions without losing content hidden by folds.
   const replaceEditorSource = (source) => {
     activeFolds.forEach(toggleFold)
@@ -1365,18 +1493,12 @@ export default function CodeEditor({
           )}
         </aside>
       )}
-      {isFormattable && (
+      {isJava && matchingBrace && (
         <div className="java-import-actions java-structure-actions">
-          <button type="button" className="ghost" onClick={formatDocument} disabled={formatStatus?.pending}>
-            {isJson ? 'Format JSON' : isYaml ? 'Format YAML' : 'Format Java'}
-          </button>
-          {isJava && matchingBrace && (
-            <button type="button" className="ghost" onClick={() => {
-              activeFolds.forEach(toggleFold)
-              requestAnimationFrame(() => jumpToOffset(value.slice(0, matchingBrace.offset).replace(/\r\n/g, '\n').length))
-            }}>Matching {matchingLabel} on line {matchingBrace.line}</button>
-          )}
-          {formatStatus?.message && <span role="status">{formatStatus.message}</span>}
+          <button type="button" className="ghost" onClick={() => {
+            activeFolds.forEach(toggleFold)
+            requestAnimationFrame(() => jumpToOffset(value.slice(0, matchingBrace.offset).replace(/\r\n/g, '\n').length))
+          }}>Matching {matchingLabel} on line {matchingBrace.line}</button>
         </div>
       )}
       {methodDiagnostic && (
@@ -1642,14 +1764,11 @@ export default function CodeEditor({
             onKeyDown={(event) => {
               if (handleBracketAutoClose(event)) return
 
-              if (event.key === 'F4' || event.key === 'F12' || ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'b' || event.key === 'Enter' || event.key === 'ArrowDown' || event.key === 'ArrowUp'))) {
+              // Keyboard shortcuts from the keymap (Settings → Keymap)
+              const editorAction = actionForEvent(event, bindings, 'editor')
+              if (editorAction && runEditorAction(editorAction, event)) {
                 event.preventDefault()
-                const field = event.currentTarget
-                const offset = field.selectionStart
-                const wordInfo = getWordAtOffset(field.value, offset)
-                if (wordInfo) {
-                  jumpToDefinitionOrUsage(wordInfo.word, wordInfo.start)
-                }
+                event.stopPropagation()
                 return
               }
 
@@ -1664,36 +1783,11 @@ export default function CodeEditor({
                 }
               } else if (event.key === 'Escape' && (hoverHint || hoverDetails)) {
                 dismissHint()
-              } else if (isFormattable && event.ctrlKey && event.altKey && event.key.toLowerCase() === 'l') {
-                event.preventDefault()
-                void formatDocument()
-              } else if (event.altKey && event.key === 'Enter') {
-                if (methodAction) {
-                  event.preventDefault()
-                  applySourceAction(methodAction)
-                  dismissHint()
-                } else if (declarationEdit) {
-                  event.preventDefault()
-                  applySourceAction(declarationEdit)
-                  dismissHint()
-                } else if (sourceAction) {
-                  event.preventDefault()
-                  applySourceAction(sourceAction)
-                } else if (isJava && currentImport) {
-                  event.preventDefault()
-                  applyImport(currentImport.qualified)
-                }
               } else if (sourceAction && snippet && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
                 event.preventDefault()
                 applySourceAction(sourceAction)
               } else if (isJava && event.key === 'Escape' && inlineAction) {
                 setImportLine(null)
-              } else if (isJava && event.ctrlKey && event.key === 'F8') {
-                event.preventDefault()
-                onToggleBreakpoint?.(event.currentTarget.value.slice(0, event.currentTarget.selectionStart).split('\n').length)
-              } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
-                event.preventDefault()
-                openSearch()
               } else {
                 indent(event)
               }
@@ -1735,7 +1829,34 @@ export default function CodeEditor({
           </div>
         )}
 
-        {/* Validation Status Badge & Popover */}
+        {/* Top-right corner: format + compile icon buttons, then the validation status badge */}
+        {(isValidatable || isFormattable) && (
+        <div className="editor-corner-actions" role="toolbar" aria-label="Editor actions">
+          {formatStatus?.message && <span className="editor-corner-note" role="status">{formatStatus.message}</span>}
+          {isFormattable && (
+            <button
+              type="button"
+              className="editor-corner-btn"
+              onClick={formatDocument}
+              disabled={formatStatus?.pending}
+              title={isJson ? 'Format JSON' : isYaml ? 'Format YAML' : 'Format Java'}
+              aria-label={isJson ? 'Format JSON' : isYaml ? 'Format YAML' : 'Format Java'}
+            >
+              {formatStatus?.pending ? <span className="editor-corner-spin" aria-hidden="true" /> : <PopIcon name="code" size={14} />}
+            </button>
+          )}
+          {isJava && isValidatable && (
+            <button
+              type="button"
+              className={`editor-corner-btn${javaStale ? ' is-due' : ''}`}
+              onClick={() => setJavaCheckRequest({ path, at: Date.now() })}
+              disabled={javaChecking}
+              title={javaChecking ? 'Checking with the Java compiler…' : 'Run compiler check'}
+              aria-label="Run compiler check"
+            >
+              {javaChecking ? <span className="editor-corner-spin" aria-hidden="true" /> : <PopIcon name="hammer" size={14} />}
+            </button>
+          )}
         {isValidatable && (
           <details
             className="java-diagnostics-popover"
@@ -1752,14 +1873,15 @@ export default function CodeEditor({
               aria-label={`Diagnostics. ${diagnosticLabel}`}
             >
               <span className="java-diagnostics-icon" aria-hidden="true">
-                {diagnosticStatus === 'success' ? <PopIcon name="check" size={14} /> : diagnosticStatus === 'pending' ? '…' : diagnosticStatus === 'error' ? <PopIcon name="close" size={14} /> : <PopIcon name="alert" size={14} />}
+                {diagnosticStatus === 'success' ? <PopIcon name="check" size={14} /> : diagnosticStatus === 'pending' ? '…' : diagnosticStatus === 'stale' ? '•' : diagnosticStatus === 'error' ? <PopIcon name="close" size={14} /> : <PopIcon name="alert" size={14} />}
               </span>
               {problemCount > 0 && <span className="java-diagnostics-count">{problemCount}</span>}
               <span className="java-diagnostics-label">{diagnosticLabel}</span>
             </summary>
             <div className="java-diagnostics-list">
               {result?.error && <p>{result.error}</p>}
-              {!result && <p>Checking {ext.toUpperCase()}…</p>}
+              {javaStale && <p>{validation?.path === path ? 'The code changed since the last compiler check.' : 'This file has not been checked.'} Use the hammer button to run the Java compiler check.</p>}
+              {!result && !javaStale && <p>Checking {ext.toUpperCase()}…</p>}
               {result && !result.error && problemCount === 0 && <p>No syntax diagnostics.</p>}
               {problemCount > 0 && (
                 <ul>
@@ -1787,6 +1909,8 @@ export default function CodeEditor({
               )}
             </div>
           </details>
+        )}
+        </div>
         )}
       </div>
     </div>

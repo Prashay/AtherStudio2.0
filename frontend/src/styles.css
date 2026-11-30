@@ -7178,6 +7178,57 @@ body.resizing-row * {
   z-index: 6;
   font-size: 12px;
 }
+/* Editor top-right corner: format + compile icon buttons, then the status badge */
+.editor-corner-actions {
+  position: absolute;
+  right: 28px;
+  top: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.editor-corner-actions .java-diagnostics-popover { position: relative; right: auto; top: auto; }
+.editor-corner-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: #dfe1e5;
+  background: rgba(30, 31, 34, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  opacity: .72;
+  transition: opacity .15s ease, background .15s ease, border-color .15s ease;
+}
+.editor-corner-btn:hover:not(:disabled),
+.editor-corner-btn:focus-visible { opacity: 1; border-color: rgba(255, 255, 255, 0.28); }
+.editor-corner-btn:disabled { cursor: default; opacity: 1; }
+.editor-corner-btn.is-due { opacity: 1; border-color: color-mix(in srgb, var(--ui-accent) 55%, transparent); }
+.editor-corner-spin {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #dfe1e5;
+  border-radius: 50%;
+  animation: editor-corner-spin .8s linear infinite;
+}
+@keyframes editor-corner-spin { to { transform: rotate(360deg); } }
+.editor-corner-note {
+  padding: 3px 8px;
+  color: #dfe1e5;
+  background: rgba(30, 31, 34, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.java-diagnostics-popover > .is-stale { color: #8c919d; }
+@media (prefers-reduced-motion: reduce) { .editor-corner-spin { animation-duration: 2s; } }
 .java-diagnostics-popover > summary, .java-diagnostics-list {
   background: rgba(30, 31, 34, 0.92);
   color: #dfe1e5;

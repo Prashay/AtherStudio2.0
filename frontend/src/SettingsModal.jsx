@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import PopIcon from './PopupIcons.jsx'
+import KeymapSettings from './KeymapSettings.jsx'
+import { normalizeKeymap } from './keymap.js'
 
 export const SETTINGS_KEY = 'aether.settings.v1'
 
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   editorWordWrap: true,
   mdDefaultMode: 'reader', // 'reader' | 'split' | 'edit'
   enabledViews: { ide: true, agent: true, studio: true, dashboard: true },
+  keymap: { preset: 'intellij', overrides: {} },
   geminiToken: '',
   openaiToken: ''
 }
@@ -64,6 +67,7 @@ export function loadSettings() {
     const loaded = { ...DEFAULT_SETTINGS, ...saved }
     loaded.enabledViews = normalizeEnabledViews(saved.enabledViews)
     loaded.workbenchTheme = normalizeWorkbenchTheme(saved.workbenchTheme)
+    loaded.keymap = normalizeKeymap(saved.keymap)
     if (!saved.themeAccentCustomized) {
       loaded.theme = 'theme-default'
     }
@@ -228,6 +232,13 @@ export function SettingsModal({
             >
               <span className="nav-ico"><PopIcon name="code" size={16} /></span>
               <span>Editor &amp; Markdown</span>
+            </button>
+            <button
+              className={`settings-nav-item ${activeTab === 'keymap' ? 'active' : ''}`}
+              onClick={() => setActiveTab('keymap')}
+            >
+              <span className="nav-ico"><PopIcon name="zap" size={16} /></span>
+              <span>Keymap</span>
             </button>
             <button
               className={`settings-nav-item ${activeTab === 'keys' ? 'active' : ''}`}
@@ -669,6 +680,14 @@ export function SettingsModal({
                   )
                 })()}
               </div>
+            )}
+
+            {/* KEYMAP: keyboard shortcut manager */}
+            {activeTab === 'keymap' && (
+              <KeymapSettings
+                value={localSettings.keymap}
+                onChange={(next) => update('keymap', next)}
+              />
             )}
 
             {/* TAB 5: DATA & EXPORT */}

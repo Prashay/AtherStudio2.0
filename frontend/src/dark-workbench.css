@@ -1125,6 +1125,42 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
 :root:is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) :is(dialog.pop, .model-menu, .modal, .settings-panel-card) { box-shadow: 0 24px 60px #0000002e, inset 0 1px #ffffffb3 !important; }
 :root:is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) dialog.pop::backdrop { background: #ffffff66; }
 
+/* Settings → Keymap */
+.keymap-presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.keymap-toolbar { display: flex; gap: 8px; align-items: center; }
+.keymap-toolbar .settings-input { flex: 1; min-width: 0; }
+.keymap-toolbar .ghost.tiny { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.keymap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.keymap-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px;
+  padding: 6px 8px; border-radius: 8px;
+}
+.keymap-row:hover { background: color-mix(in srgb, var(--paper, #fff) 5%, transparent); }
+.keymap-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+.keymap-custom-tag {
+  padding: 1px 6px; border-radius: 999px; font-size: 10px;
+  color: var(--ui-accent); border: 1px solid color-mix(in srgb, var(--ui-accent) 45%, transparent);
+}
+.keymap-bindings { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.keymap-none { color: var(--muted); font-size: 11.5px; }
+.keymap-chip {
+  display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 0; border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--paper, #fff) 16%, transparent);
+  background: color-mix(in srgb, var(--paper, #fff) 6%, transparent);
+}
+.keymap-chip kbd { padding: 1px 6px; font: 500 11px var(--ui-mono, monospace); color: var(--paper); background: none; border: 0; box-shadow: none; }
+.keymap-chip button {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px;
+  color: var(--muted); background: transparent; cursor: pointer;
+}
+.keymap-chip button:hover { color: var(--paper); background: color-mix(in srgb, var(--paper, #fff) 12%, transparent); }
+.keymap-chip.is-conflict { border-color: color-mix(in srgb, #e0a546 70%, transparent); }
+.keymap-chip.is-recording { border-style: dashed; border-color: var(--ui-accent); padding-right: 0; }
+.keymap-chip.is-recording kbd { color: var(--ui-accent); }
+.keymap-actions { display: inline-flex; gap: 2px; }
+.keymap-actions .ghost.tiny { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; }
+.keymap-notice { grid-column: 1 / -1; margin: 2px 0 0; color: #e0a546; font-size: 11.5px; }
+
 /* Settings → Studio & Dashboard */
 .studio-live-note { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--ui-accent) !important; }
 .settings-switch-row { display: flex !important; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
