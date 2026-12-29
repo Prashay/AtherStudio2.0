@@ -1,80 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- Apple Space Gray / Dark Titanium Base Gradient -->
-    <linearGradient id="appleBaseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#242834"/>
-      <stop offset="35%" stop-color="#181b24"/>
-      <stop offset="100%" stop-color="#0e1017"/>
+    <linearGradient id="iceSheen" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-
-    <!-- Top Specular Bezel Rim -->
-    <linearGradient id="appleRimGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.30"/>
-      <stop offset="25%" stop-color="#94a3b8" stop-opacity="0.14"/>
-      <stop offset="80%" stop-color="#475569" stop-opacity="0.05"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.35"/>
-    </linearGradient>
-
-    <!-- 3D Emblem Platinum Light Facet (Left) -->
-    <linearGradient id="facetLight" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="40%" stop-color="#e2e8f0"/>
-      <stop offset="100%" stop-color="#94a3b8"/>
-    </linearGradient>
-
-    <!-- 3D Emblem Aluminum Shadow Facet (Right) -->
-    <linearGradient id="facetShadow" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#cbd5e1"/>
-      <stop offset="50%" stop-color="#64748b"/>
-      <stop offset="100%" stop-color="#334155"/>
-    </linearGradient>
-
-    <!-- 3D Emblem Bridge Gradient -->
-    <linearGradient id="facetBridge" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#f8fafc"/>
-      <stop offset="100%" stop-color="#94a3b8"/>
-    </linearGradient>
-
-    <!-- 3D Drop Shadow on Base Plate -->
-    <filter id="apple3dShadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="16" stdDeviation="14" flood-color="#000000" flood-opacity="0.65"/>
-      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000000" flood-opacity="0.40"/>
-    </filter>
-
-    <!-- Outer Squircle Drop Shadow for macOS Dock / Desktop -->
-    <filter id="macShadow" x="-10%" y="-10%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#000000" flood-opacity="0.55"/>
-      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity="0.35"/>
-    </filter>
   </defs>
-
-  <!-- Squircle Base with Mac Drop Shadow -->
-  <g filter="url(#macShadow)">
-    <rect x="36" y="36" width="440" height="440" rx="98" fill="url(#appleBaseGrad)" stroke="url(#appleRimGrad)" stroke-width="2.5"/>
-  </g>
-
-  <!-- Apple Top Glass Subtle Specular Glare -->
-  <path d="M 36 134 C 36 78 78 36 134 36 L 378 36 C 434 36 476 78 476 134 L 476 210 C 340 230 172 210 36 280 Z" fill="#ffffff" opacity="0.035"/>
-
-  <!-- 3D Emblem Group with Realistic Elevation Shadow -->
-  <g filter="url(#apple3dShadow)">
-    <!-- Central 3D "A" / Apex Studio Monogram -->
-    <!-- Left Light-Reflecting Pillar -->
-    <path d="M 256 122 L 256 184 L 174 358 L 128 358 Z" fill="url(#facetLight)"/>
-    
-    <!-- Right Ambient-Shadow Pillar -->
-    <path d="M 256 122 L 384 358 L 338 358 L 256 184 Z" fill="url(#facetShadow)"/>
-    
-    <!-- Precision 3D Bevel Spine Ridge -->
-    <line x1="256" y1="122" x2="256" y2="184" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
-    
-    <!-- Floating 3D Cross Bridge -->
-    <path d="M 174 278 L 338 278 L 324 306 L 188 306 Z" fill="url(#facetBridge)"/>
-    
-    <!-- Top Apex Highlight -->
-    <circle cx="256" cy="122" r="5" fill="#ffffff" opacity="0.9"/>
-    
-    <!-- Subtle Precision Center Notch / Core Spark -->
-    <polygon points="256,198 270,224 256,250 242,224" fill="#ffffff" opacity="0.9"/>
-  </g>
+  <rect x="20" y="96" width="472" height="320" rx="84" fill="#000000" stroke="#ffffff" stroke-opacity="0.28" stroke-width="10"/>
+  <text x="256" y="278" text-anchor="middle" fill="#ffffff" font-family="Outfit, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="108" font-weight="700" letter-spacing="14">ATHER</text>
+  <rect x="84" y="406" width="344" height="10" rx="5" fill="url(#iceSheen)"/>
 </svg>

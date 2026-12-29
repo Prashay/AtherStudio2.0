@@ -227,12 +227,16 @@ function createSplashWindow() {
           background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
         }
         .icon-box {
-          width: 76px;
-          height: 76px;
-          border-radius: 18px;
-          background: #10131a;
-          box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.1);
-          display: flex;
+          position: relative;
+          width: auto;
+          min-width: 128px;
+          height: 60px;
+          padding: 0 20px;
+          border-radius: 16px;
+          background: #000000;
+          border: 1px solid rgba(255, 255, 255, 0.25);
+          box-shadow: 0 14px 30px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+          display: inline-flex;
           align-items: center;
           justify-content: center;
           margin-bottom: 16px;
@@ -240,8 +244,26 @@ function createSplashWindow() {
           animation: floatPulse 2.8s ease-in-out infinite alternate;
         }
         @keyframes floatPulse {
-          0% { transform: translateY(0); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55); }
-          100% { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.75); }
+          0% { transform: translateY(0); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.72); }
+          100% { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.85), 0 0 18px rgba(255, 255, 255, 0.14); }
+        }
+        .ather-word-icon {
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+          font-size: 22px;
+          font-weight: 700;
+          letter-spacing: 0.16em;
+          line-height: 1;
+          color: #ffffff;
+          text-transform: uppercase;
+        }
+        .ather-ice-sheen {
+          position: absolute;
+          bottom: 0;
+          left: 14px;
+          right: 14px;
+          height: 2px;
+          background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
+          pointer-events: none;
         }
         .title {
           font-size: 21px;
@@ -288,42 +310,9 @@ function createSplashWindow() {
     </head>
     <body>
       <div class="apple-card">
-        <div class="icon-box">
-          <svg viewBox="0 0 100 100" width="76" height="76">
-            <defs>
-              <linearGradient id="appleBase" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#242834"/>
-                <stop offset="40%" stop-color="#181b24"/>
-                <stop offset="100%" stop-color="#0e1017"/>
-              </linearGradient>
-              <linearGradient id="appleRim" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.30"/>
-                <stop offset="100%" stop-color="#334155" stop-opacity="0.10"/>
-              </linearGradient>
-              <linearGradient id="facetL" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#ffffff"/>
-                <stop offset="50%" stop-color="#e2e8f0"/>
-                <stop offset="100%" stop-color="#94a3b8"/>
-              </linearGradient>
-              <linearGradient id="facetR" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#cbd5e1"/>
-                <stop offset="50%" stop-color="#64748b"/>
-                <stop offset="100%" stop-color="#334155"/>
-              </linearGradient>
-              <filter id="embShadow" x="-20%" y="-20%" width="140%" height="150%">
-                <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#000000" flood-opacity="0.6"/>
-              </filter>
-            </defs>
-            <rect width="100" height="100" rx="22" fill="url(#appleBase)" stroke="url(#appleRim)" stroke-width="1.2"/>
-            <g filter="url(#embShadow)">
-              <path d="M 50 24 L 50 36 L 34 72 L 25 72 Z" fill="url(#facetL)"/>
-              <path d="M 50 24 L 75 72 L 66 72 L 50 36 Z" fill="url(#facetR)"/>
-              <line x1="50" y1="24" x2="50" y2="36" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/>
-              <path d="M 34 56 L 66 56 L 63 62 L 37 62 Z" fill="#e2e8f0"/>
-              <circle cx="50" cy="24" r="1.5" fill="#ffffff"/>
-              <polygon points="50,40 53,45 50,50 47,45" fill="#ffffff" opacity="0.9"/>
-            </g>
-          </svg>
+        <div class="icon-box" aria-label="ATHER">
+          <span class="ather-word-icon">ATHER</span>
+          <span class="ather-ice-sheen" aria-hidden="true"></span>
         </div>
         <div class="title">Arther Studio</div>
         <div class="subtitle">Intelligent AI Coding Studio</div>

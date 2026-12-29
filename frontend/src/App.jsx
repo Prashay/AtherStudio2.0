@@ -4921,13 +4921,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </div>
         )}
         <div className="mark">
-          <div className={`mark-orb${isWinterDark ? ' is-winter-emblem' : ''}`} title="Ather Studio">
-            {isWinterDark && (
-              <>
-                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
-                <span className="ather-ice-sheen" aria-hidden="true" />
-              </>
-            )}
+          <div className="mark-orb is-winter-emblem" title="Ather Studio">
+            <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+            <span className="ather-ice-sheen" aria-hidden="true" />
           </div>
           {isWinterDark && (
             <span className="winter-crystal-badge" title="Winter Dark Ice Theme" aria-hidden="true">
@@ -7419,7 +7415,10 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             </button>
             <div className="sheet-handle" />
             <div className="vault-hero">
-              <div className="vault-orb" />
+              <div className="vault-orb is-winter-emblem" title="Ather Studio">
+                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+                <span className="ather-ice-sheen" aria-hidden="true" />
+              </div>
               <div>
                 <h3>Premium tokens</h3>
                 <p>Free models need nothing. Drop a ChatGPT or Gemini key only if you pick a premium model.</p>
@@ -7630,7 +7629,10 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <div className="modal vault" role="dialog" aria-modal="true" aria-label="Open project" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="vault-hero">
-              <div className="vault-orb" />
+              <div className="vault-orb is-winter-emblem" title="Ather Studio">
+                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+                <span className="ather-ice-sheen" aria-hidden="true" />
+              </div>
               <div>
                 <h3>Open project</h3>
                 <p>Enter a folder path to open it as your workspace, or choose a folder from your device.</p>
@@ -7684,7 +7686,10 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <div className="modal app-modal" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="vault-hero">
-              <div className="vault-orb" />
+              <div className="vault-orb is-winter-emblem" title="Ather Studio">
+                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+                <span className="ather-ice-sheen" aria-hidden="true" />
+              </div>
               <div>
                 <h3>Use on Windows, Mac &amp; Phone</h3>
                 <p>Run Aether Studio as a native app on all your devices with instant sync.</p>
@@ -8028,13 +8033,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             <div className="sheet-handle" />
             <div className="mobile-menu-head">
               <div className="mark">
-                <div className={`mark-orb${isWinterDark ? ' is-winter-emblem' : ''}`} title="Ather Studio">
-                  {isWinterDark && (
-                    <>
-                      <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
-                      <span className="ather-ice-sheen" aria-hidden="true" />
-                    </>
-                  )}
+                <div className="mark-orb is-winter-emblem" title="Ather Studio">
+                  <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+                  <span className="ather-ice-sheen" aria-hidden="true" />
                 </div>
                 <div>
                   <h1>Aether Studio</h1>

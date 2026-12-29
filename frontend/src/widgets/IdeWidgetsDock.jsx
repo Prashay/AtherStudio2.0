@@ -56,6 +56,7 @@ export default function IdeWidgetsDock({
   ])
   const [customCase, setCustomCase] = useState('')
   const [selectedPattern, setSelectedPattern] = useState(JAVA_PATTERNS[0])
+  const [clipboardPreview, setClipboardPreview] = useState(null)
   const [rxPattern, setRxPattern] = useState('\\d+')
   const [rxSample, setRxSample] = useState('max=35 second=34')
   const [traceInput, setTraceInput] = useState(
@@ -79,6 +80,7 @@ export default function IdeWidgetsDock({
     } else if (dialog.open) {
       dialog.close()
     }
+    if (!open) setClipboardPreview(null)
   }, [open])
 
   const code = current?.content || ''
@@ -136,7 +138,11 @@ export default function IdeWidgetsDock({
       aria-label="IDE Widgets Hub"
       onCancel={(e) => {
         e.preventDefault()
-        onClose?.()
+        if (clipboardPreview) {
+          setClipboardPreview(null)
+        } else {
+          onClose?.()
+        }
       }}
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose?.()
@@ -387,11 +393,8 @@ export default function IdeWidgetsDock({
                   <button
                     type="button"
                     className="ide-clip-btn"
-                    onClick={() => {
-                      onInsertSnippet?.(clip)
-                      onClose?.()
-                    }}
-                    title="Insert at cursor"
+                    onClick={() => setClipboardPreview({ index: i + 1, text: clip })}
+                    title={`Preview clipboard #${i + 1}: ${clip}`}
                   >
                     <span>{i + 1}.</span>
                     <code>{clip}</code>
@@ -555,6 +558,61 @@ export default function IdeWidgetsDock({
           </section>
         )}
       </div>
+
+      {clipboardPreview && (
+        <div
+          className="ide-clip-preview-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setClipboardPreview(null)
+          }}
+        >
+          <div
+            className="ide-clip-preview-popup"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Clipboard #${clipboardPreview.index} preview`}
+          >
+            <header className="ide-clip-preview-head">
+              <div>
+                <strong>Clipboard #{clipboardPreview.index}</strong>
+                <small>
+                  {clipboardPreview.text.split('\n').length} line(s) · {clipboardPreview.text.length} chars
+                </small>
+              </div>
+              <button
+                type="button"
+                className="ghost tiny"
+                onClick={() => setClipboardPreview(null)}
+              >
+                Close
+              </button>
+            </header>
+            <pre className="ide-clip-preview-code">{clipboardPreview.text}</pre>
+            <footer className="ide-clip-preview-foot">
+              <button
+                type="button"
+                className="ghost tiny"
+                onClick={() => setClipboardPreview(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary tiny"
+                onClick={() => {
+                  const snippet = clipboardPreview.text
+                  setClipboardPreview(null)
+                  onInsertSnippet?.(snippet)
+                  onClose?.()
+                }}
+              >
+                Apply
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
     </dialog>
   )
 }

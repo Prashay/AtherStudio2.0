@@ -2272,13 +2272,22 @@ body::-webkit-scrollbar,
 }
 .ide-peek-pre {
   margin: 0;
-  padding: 7px 10px;
+  padding: 8px 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.45;
+  text-align: left;
   color: var(--paper, #d4d4d8);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
   overflow-x: auto;
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(0, 0, 0, 0.28);
 }
 .ide-diff-lines { padding: 6px 9px; font-family: var(--mono); font-size: 11.5px; display: grid; gap: 3px; }
 .ide-diff-del { padding: 2px 6px; border-radius: 4px; background: rgba(244, 63, 94, 0.15); color: #fda4af; }
@@ -2351,8 +2360,9 @@ body::-webkit-scrollbar,
 
 /* IDE Widgets Hub Modal */
 dialog.ide-widgets-dialog {
-  width: min(920px, 94vw);
+  width: min(980px, 94vw);
   max-height: min(82vh, 760px);
+  margin: auto;
   padding: 0;
   border-radius: 14px;
   border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
@@ -2368,6 +2378,7 @@ dialog.ide-widgets-dialog::backdrop {
   backdrop-filter: blur(6px);
 }
 .ide-widgets-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2378,6 +2389,7 @@ dialog.ide-widgets-dialog::backdrop {
 .ide-widgets-head strong { display: block; font-size: 14px; }
 .ide-widgets-head small { color: var(--muted, #9aa0aa); font-size: 11.5px; }
 .ide-widgets-tabs {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2401,11 +2413,16 @@ dialog.ide-widgets-dialog::backdrop {
   border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 45%, transparent);
 }
 .ide-widgets-grid {
+  flex: 1;
+  min-height: 0;
   padding: 14px 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr));
+  grid-auto-rows: max-content;
+  align-items: stretch;
   gap: 12px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .ide-widget-card {
   display: flex;
@@ -2416,18 +2433,31 @@ dialog.ide-widgets-dialog::backdrop {
   border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
   background: rgba(255, 255, 255, 0.025);
   min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+  text-align: left;
 }
 .ide-widget-card > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 .ide-widget-card > header h4 {
   margin: 0;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--paper, #f4f4f5);
+  min-width: 0;
+}
+.ide-widget-card .primary.tiny,
+.app.intellij-workbench .primary.tiny {
+  padding: 3px 10px;
+  font-size: 11px;
+  line-height: 1.3;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 .ide-widget-pin { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted, #a1a1aa); cursor: pointer; }
 .ide-widget-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
@@ -2469,7 +2499,9 @@ dialog.ide-widgets-dialog::backdrop {
 .ide-flow-clock { font-family: var(--mono); font-size: 18px; letter-spacing: 0.04em; color: var(--paper, #fff); }
 .ide-widget-note { margin: 0; font-size: 11.5px; color: var(--muted, #a1a1aa); line-height: 1.4; }
 .ide-case-list,
-.ide-clip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ide-clip-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
+.ide-case-list > li,
+.ide-clip-list > li { min-width: 0; max-width: 100%; overflow: hidden; }
 .ide-case-list li {
   display: flex;
   align-items: center;
@@ -2486,6 +2518,10 @@ dialog.ide-widgets-dialog::backdrop {
 .ide-case-tag.is-ready { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
 .ide-clip-btn {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2498,8 +2534,62 @@ dialog.ide-widgets-dialog::backdrop {
   cursor: pointer;
   text-align: left;
 }
+.ide-clip-btn > span:first-child { flex-shrink: 0; color: var(--muted, #a1a1aa); }
 .ide-clip-btn:hover { border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 50%, transparent); }
-.ide-clip-btn code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-clip-btn code { flex: 1 1 0; width: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.ide-clip-preview-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 6, 10, 0.72);
+  backdrop-filter: blur(6px);
+}
+.ide-clip-preview-popup {
+  width: min(640px, 100%);
+  max-height: min(72vh, 460px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.16));
+  background: var(--glass-popover, #181a21);
+  color: var(--paper, #f3f4f6);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+.ide-clip-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ide-clip-preview-head strong { display: block; font-size: 13px; }
+.ide-clip-preview-head small { color: var(--muted, #9aa0aa); font-size: 11px; }
+.ide-clip-preview-code {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 280px;
+  overflow: auto;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.34);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--paper, #f4f4f6);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  text-align: left;
+}
+.ide-clip-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .ide-chip-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
 .ide-radar-chip {
   padding: 3px 8px;
@@ -2824,7 +2914,8 @@ dialog.ide-widgets-dialog::backdrop {
 :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark > div:last-child {
   display: none !important;
 }
-:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark-orb.is-winter-emblem {
+.app .mark-orb.is-winter-emblem,
+.app.intellij-workbench .mark-orb.is-winter-emblem {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -2842,7 +2933,25 @@ dialog.ide-widgets-dialog::backdrop {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
   overflow: hidden;
 }
-:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .ather-word-icon {
+.app .vault-orb.is-winter-emblem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 72px;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 11px;
+  flex-shrink: 0;
+  color: #ffffff;
+  background-color: #000000 !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+.app .ather-word-icon {
   display: inline-block;
   font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 11.5px;
@@ -2852,7 +2961,11 @@ dialog.ide-widgets-dialog::backdrop {
   color: #ffffff;
   text-transform: uppercase;
 }
-:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .ather-ice-sheen {
+.app .vault-orb.is-winter-emblem .ather-word-icon {
+  font-size: 13px;
+  letter-spacing: 0.15em;
+}
+.app .ather-ice-sheen {
   position: absolute;
   bottom: 0;
   left: 7px;
@@ -2861,10 +2974,15 @@ dialog.ide-widgets-dialog::backdrop {
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
   pointer-events: none;
 }
-:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark-orb.is-winter-emblem::before {
+.app .vault-orb.is-winter-emblem .ather-ice-sheen {
+  left: 10px;
+  right: 10px;
+  height: 2px;
+}
+.app .mark-orb.is-winter-emblem::before {
   display: none;
 }
-:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark-orb.is-winter-emblem:hover {
+.app .mark-orb.is-winter-emblem:hover {
   transform: scale(1.06);
   border-color: rgba(255, 255, 255, 0.48);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 0 18px rgba(255, 255, 255, 0.28);
