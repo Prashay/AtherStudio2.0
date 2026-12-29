@@ -824,6 +824,238 @@ dialog.pop::backdrop { background: #0c0807a8; backdrop-filter: blur(6px); animat
 .pop-btn.danger { color: var(--ui-accent-ink); background: linear-gradient(180deg, #f2555a, #d23a40); border: 1px solid #ff8a8e; box-shadow: 0 6px 16px #e5484d40; }
 .pop-icon { flex: none; }
 
+/* Option 4: Bento Noir Studio Dark Glass New Project Modal */
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog {
+  width: min(560px, calc(100vw - 24px));
+  --paper: #f4f4f6;
+  --muted: #9ca3af;
+  color: #f4f4f6;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.065) 0%, rgba(12, 13, 17, 0.88) 46%),
+    rgba(8, 9, 12, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 18px;
+  box-shadow:
+    0 30px 75px rgba(0, 0, 0, 0.84),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+  backdrop-filter: blur(30px) saturate(1.35);
+  -webkit-backdrop-filter: blur(30px) saturate(1.35);
+}
+dialog.pop.bento-noir-dialog::backdrop {
+  background: rgba(4, 5, 8, 0.66);
+  backdrop-filter: blur(8px);
+}
+.bento-head {
+  padding: 15px 18px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+.bento-emblem {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.bento-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: #9ca3af;
+}
+.bento-close:hover:not(:disabled) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.bento-body {
+  padding: 15px 18px 12px;
+  gap: 12px;
+}
+.bento-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.bento-config-col {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+.bento-choices {
+  gap: 8px;
+}
+.pop-choice.bento-choice {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.pop-choice.bento-choice:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.pop-choice.bento-choice[aria-checked="true"] {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.38) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.bento-choice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.bento-choice .pop-choice-check {
+  position: static;
+  width: 15px;
+  height: 15px;
+  background: #ffffff !important;
+  color: #090a0d !important;
+}
+.pop-choice.bento-choice small {
+  color: #9ca3af;
+  font-size: 11px;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-input {
+  height: 36px;
+  background: rgba(0, 0, 0, 0.48) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 11px;
+  color: #a1a1aa;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-input:focus-within,
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-input.pop-picker:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.38) !important;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+dialog.pop.bento-noir-dialog .pop-picker-hint {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-weight: 500;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-icon-btn {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #e4e4e7;
+  border-radius: 11px;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: rgba(0, 0, 0, 0.45) !important;
+  font-family: var(--mono);
+  min-width: 0;
+}
+.bento-preview-kicker {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #71717a;
+  margin-bottom: 6px;
+}
+.bento-preview-root strong {
+  color: #ffffff;
+  font-size: 12.5px;
+  word-break: break-all;
+}
+.bento-preview-tree {
+  list-style: none !important;
+  margin: 6px 0 0 !important;
+  padding: 0 !important;
+  border-left: 0 !important;
+  display: grid;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #a1a1aa;
+}
+.bento-preview-tree li.nested {
+  margin-left: 14px !important;
+  color: #ffffff;
+}
+.bento-preview-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 11.5px;
+  color: #a1a1aa;
+}
+.bento-preview-meta strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+.bento-foot {
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px 16px;
+}
+.bento-foot-note {
+  font-size: 11.5px;
+  color: #71717a;
+}
+.bento-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-btn-ghost {
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #d4d4d8 !important;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-btn-primary {
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #e4e4e7 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  color: #090a0d !important;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(255, 255, 255, 0.18), inset 0 1px 0 #ffffff !important;
+}
+:is(:root, :root[data-workbench-theme]) dialog.pop.bento-noir-dialog .bento-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow: 0 8px 24px rgba(255, 255, 255, 0.25), inset 0 1px 0 #ffffff !important;
+}
+@media (max-width: 560px) {
+  .bento-grid { grid-template-columns: 1fr; }
+  .bento-foot { flex-direction: column-reverse; align-items: stretch; gap: 10px; }
+  .bento-foot-actions { justify-content: flex-end; }
+}
+
 /* Existing modals adopt the same glass surface */
 :is(body, .app.intellij-workbench) :is(.modal, .settings-panel-card, .history-modal, .token-guide-modal, .java-config-dialog) {
   color: var(--paper);
@@ -2921,7 +3153,7 @@ dialog.ide-widgets-dialog::backdrop {
   align-items: center;
   justify-content: center;
   width: auto;
-  min-width: 56px;
+  min-width: 64px;
   height: 24px;
   padding: 0 11px;
   border-radius: 7px;
@@ -2939,7 +3171,7 @@ dialog.ide-widgets-dialog::backdrop {
   align-items: center;
   justify-content: center;
   width: auto;
-  min-width: 72px;
+  min-width: 80px;
   height: 40px;
   padding: 0 13px;
   border-radius: 11px;
@@ -3093,6 +3325,36 @@ dialog.ide-widgets-dialog::backdrop {
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
   backdrop-filter: blur(22px) !important;
   -webkit-backdrop-filter: blur(22px) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app :is(
+    .project-context-menu-item:hover:not(:disabled),
+    .project-context-menu-item.active:not(:disabled),
+    .project-context-submenu .project-context-menu-item:hover:not(:disabled),
+    .ide-new-items button:hover:not(:disabled),
+    .workbench-menu-items > button:hover:not(:disabled),
+    .workbench-menu-group > button:hover,
+    .workbench-menu-group > button[aria-expanded="true"],
+    .toolbar-popover button:hover:not(:disabled),
+    .vcs-filter-menu-item:hover,
+    .vcs-filter-menu-item.active,
+    .vcs-branch-action-btn:hover:not(:disabled),
+    .intellij-doc-dropdown-item:hover:not(:disabled),
+    .maven-command-results button:hover,
+    .maven-command-results button.on) {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  box-shadow: inset 2px 0 0 #ffffff;
+}
+:root[data-workbench-theme="winter-dark"] .app :is(
+    .project-context-menu-item:hover:not(:disabled),
+    .project-context-menu-item.active:not(:disabled),
+    .project-context-submenu .project-context-menu-item:hover:not(:disabled),
+    .ide-new-items button:hover:not(:disabled),
+    .workbench-menu-items > button:hover:not(:disabled)) :is(.menu-glyph, .context-menu-shortcut, .context-menu-arrow, svg) {
+  color: #ffffff !important;
+}
+:root[data-workbench-theme="winter-dark"] :is(.tree-ts-mark, .intellij-class-badge, .java-run-config-dialog button.primary, .pop-choice-check, .pop-btn.primary, .modal button.primary, .settings-panel-card button.primary) {
+  color: #070709 !important;
 }
 :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-symbol {
   border-color: rgba(255, 255, 255, 0.34) !important;

@@ -229,48 +229,53 @@ function createSplashWindow() {
         .icon-box {
           position: relative;
           width: auto;
-          min-width: 128px;
-          height: 60px;
-          padding: 0 20px;
-          border-radius: 16px;
-          background: #000000;
-          border: 1px solid rgba(255, 255, 255, 0.25);
-          box-shadow: 0 14px 30px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+          min-width: 176px;
+          height: 76px;
+          padding: 12px 24px;
+          border-radius: 18px;
+          background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.96) 52%), #000000;
+          border: 1px solid rgba(255, 255, 255, 0.26);
+          box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.22);
           display: inline-flex;
+          flex-direction: column;
           align-items: center;
           justify-content: center;
+          gap: 5px;
           margin-bottom: 16px;
           overflow: hidden;
           animation: floatPulse 2.8s ease-in-out infinite alternate;
         }
         @keyframes floatPulse {
-          0% { transform: translateY(0); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.72); }
-          100% { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.85), 0 0 18px rgba(255, 255, 255, 0.14); }
+          0% { transform: translateY(0); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+          100% { transform: translateY(-4px); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.88), 0 0 22px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
         }
         .ather-word-icon {
           font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
           font-size: 22px;
           font-weight: 700;
-          letter-spacing: 0.16em;
+          letter-spacing: 0.18em;
           line-height: 1;
           color: #ffffff;
           text-transform: uppercase;
         }
+        .ather-studio-sub {
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+          font-size: 10px;
+          font-weight: 600;
+          letter-spacing: 0.38em;
+          line-height: 1;
+          color: rgba(255, 255, 255, 0.72);
+          text-transform: uppercase;
+          padding-left: 0.2em;
+        }
         .ather-ice-sheen {
           position: absolute;
           bottom: 0;
-          left: 14px;
-          right: 14px;
+          left: 16px;
+          right: 16px;
           height: 2px;
           background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
           pointer-events: none;
-        }
-        .title {
-          font-size: 21px;
-          font-weight: 600;
-          letter-spacing: -0.4px;
-          color: #f8fafc;
-          margin-bottom: 4px;
         }
         .subtitle {
           font-size: 12px;
@@ -310,11 +315,11 @@ function createSplashWindow() {
     </head>
     <body>
       <div class="apple-card">
-        <div class="icon-box" aria-label="ATHER">
-          <span class="ather-word-icon">ATHER</span>
+        <div class="icon-box" aria-label="ARTHER STUDIO">
+          <span class="ather-word-icon">ARTHER</span>
+          <span class="ather-studio-sub">STUDIO</span>
           <span class="ather-ice-sheen" aria-hidden="true"></span>
         </div>
-        <div class="title">Arther Studio</div>
         <div class="subtitle">Intelligent AI Coding Studio</div>
         <div class="apple-progress-bar">
           <div class="apple-progress-fill"></div>

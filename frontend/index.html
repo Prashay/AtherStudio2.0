@@ -47,48 +47,53 @@
       .apple-loader-icon {
         position: relative;
         width: auto;
-        min-width: 128px;
-        height: 60px;
-        padding: 0 20px;
-        border-radius: 16px;
-        background: #000000;
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+        min-width: 176px;
+        height: 76px;
+        padding: 12px 24px;
+        border-radius: 18px;
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.96) 52%), #000000;
+        border: 1px solid rgba(255, 255, 255, 0.26);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.22);
         display: inline-flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
+        gap: 5px;
         margin-bottom: 18px;
         overflow: hidden;
         animation: applePulse 2.8s ease-in-out infinite alternate;
       }
       @keyframes applePulse {
-        0% { transform: translateY(0); box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72); }
-        100% { transform: translateY(-4px); box-shadow: 0 22px 42px rgba(0, 0, 0, 0.85), 0 0 18px rgba(255, 255, 255, 0.14); }
+        0% { transform: translateY(0); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+        100% { transform: translateY(-4px); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.88), 0 0 22px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
       }
       .apple-loader-word {
         font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         font-size: 22px;
         font-weight: 700;
-        letter-spacing: 0.16em;
+        letter-spacing: 0.18em;
         line-height: 1;
         color: #ffffff;
         text-transform: uppercase;
       }
+      .apple-loader-studio {
+        font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.38em;
+        line-height: 1;
+        color: rgba(255, 255, 255, 0.72);
+        text-transform: uppercase;
+        padding-left: 0.2em;
+      }
       .apple-loader-sheen {
         position: absolute;
         bottom: 0;
-        left: 14px;
-        right: 14px;
+        left: 16px;
+        right: 16px;
         height: 2px;
         background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.92), transparent);
         pointer-events: none;
-      }
-      .apple-loader-title {
-        font-size: 21px;
-        font-weight: 600;
-        letter-spacing: -0.4px;
-        color: #f1f5f9;
-        margin-bottom: 5px;
       }
       .apple-loader-sub {
         font-size: 13px;
@@ -133,11 +138,11 @@
     <div id="root">
       <div id="apple-app-loader">
         <div class="apple-loader-card">
-          <div class="apple-loader-icon" aria-label="ATHER">
-            <span class="apple-loader-word">ATHER</span>
+          <div class="apple-loader-icon" aria-label="ARTHER STUDIO">
+            <span class="apple-loader-word">ARTHER</span>
+            <span class="apple-loader-studio">STUDIO</span>
             <span class="apple-loader-sheen" aria-hidden="true"></span>
           </div>
-          <div class="apple-loader-title">Arther Studio</div>
           <div class="apple-loader-sub">Intelligent AI Coding Studio</div>
           <div class="apple-progress-bar"></div>
           <div class="apple-loader-status">Starting workspace...</div>

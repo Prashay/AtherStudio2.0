@@ -150,7 +150,7 @@ export default function IdeWidgetsDock({
     >
       <header className="ide-widgets-head">
         <div>
-          <strong>Ather IDE Widgets (13)</strong>
+          <strong>Arther IDE Widgets (13)</strong>
           <small>{path ? `Synced to ${path}` : 'Live workbench utilities & overlays'}</small>
         </div>
         <button type="button" className="ghost tiny" onClick={onClose}>Esc · Close</button>

@@ -4573,88 +4573,107 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       style={{ '--bottom-h': `${bottomHeight}px` }}
     >
       {newProjectForm && createPortal(
-        <dialog ref={newProjectDialog} className="pop new-project-dialog" aria-labelledby="new-project-title"
+        <dialog ref={newProjectDialog} className="pop new-project-dialog bento-noir-dialog" aria-labelledby="new-project-title"
           onCancel={(event) => { event.preventDefault(); if (!newProjectForm.busy) setNewProjectForm(null) }}>
           <form onSubmit={(event) => { event.preventDefault(); void submitNewProject() }}>
-      <header className="pop-head">
-              <span className="pop-badge"><PopIcon name="project" size={20} /></span>
+            <header className="pop-head bento-head">
+              <span className="bento-emblem" aria-hidden="true">AR</span>
               <div className="pop-titles">
-                <strong id="new-project-title">New Project</strong>
-                <small>Set up a fresh Java workspace</small>
+                <strong id="new-project-title">New Java Workspace</strong>
+                <small>Configure build &amp; folder structure</small>
               </div>
-              <button type="button" className="pop-close" aria-label="Close" disabled={newProjectForm.busy} onClick={() => setNewProjectForm(null)}>
-                <PopIcon name="close" size={16} />
+              <button type="button" className="pop-close bento-close" aria-label="Close" disabled={newProjectForm.busy} onClick={() => setNewProjectForm(null)}>
+                <PopIcon name="close" size={14} />
               </button>
             </header>
-            <div className="pop-body">
-              <div className="pop-choices" role="radiogroup" aria-label="Project type">
-                {[
-                  { id: 'maven', icon: 'maven', title: 'Maven', note: 'pom.xml · Java 17' },
-                  { id: 'empty', icon: 'folder', title: 'Empty', note: 'Blank folder' }
-                ].map((option) => (
-                  <button key={option.id} type="button" role="radio" aria-checked={(newProjectForm.template || 'maven') === option.id}
-                    className="pop-choice" disabled={newProjectForm.busy}
-                    onClick={() => setNewProjectForm({ ...newProjectForm, template: option.id, error: '' })}>
-                    <span className="pop-choice-icon"><PopIcon name={option.icon} size={18} /></span>
-                    <span><strong>{option.title}</strong><small>{option.note}</small></span>
-                    <span className="pop-choice-check"><PopIcon name="check" size={12} strokeWidth={2.6} /></span>
-                  </button>
-                ))}
-              </div>
-              <label className="pop-field">
-                <span className="pop-label">Name</span>
-                <span className="pop-input">
-                  <PopIcon name="tag" size={15} />
-                  <input autoFocus value={newProjectForm.name} disabled={newProjectForm.busy} spellCheck={false} placeholder="MyJavaApp"
-                    onChange={(event) => setNewProjectForm({ ...newProjectForm, name: event.target.value, error: '' })} />
-                </span>
-              </label>
-              <div className="pop-field">
-                <span className="pop-label">Location</span>
-                <span className="pop-row">
-                  {window.electronAPI?.chooseFolder ? (
-                    <button type="button" className="pop-input pop-picker" disabled={newProjectForm.busy}
-                      title={newProjectForm.parent ? `${newProjectForm.parent} — click to change` : 'Click to choose a folder'}
-                      onClick={() => void browseNewProjectLocation()}>
-                      <PopIcon name="folderOpen" size={15} />
-                      <span className="pop-picker-text">{newProjectForm.parent || 'Click to select a location…'}</span>
-                      <span className="pop-picker-hint">Change</span>
-                    </button>
-                  ) : (
-                    <span className="pop-input">
-                      <PopIcon name="folderOpen" size={15} />
-                      <input value={newProjectForm.parent} disabled={newProjectForm.busy} spellCheck={false}
-                        onChange={(event) => setNewProjectForm({ ...newProjectForm, parent: event.target.value, error: '' })} />
+            <div className="pop-body bento-body">
+              <div className="bento-grid">
+                <div className="bento-config-col">
+                  <div className="pop-choices bento-choices" role="radiogroup" aria-label="Project type">
+                    {[
+                      { id: 'maven', icon: 'maven', title: 'Maven', note: 'Java 17' },
+                      { id: 'empty', icon: 'folder', title: 'Empty', note: 'Plain' }
+                    ].map((option) => (
+                      <button key={option.id} type="button" role="radio" aria-checked={(newProjectForm.template || 'maven') === option.id}
+                        className="pop-choice bento-choice" disabled={newProjectForm.busy}
+                        onClick={() => setNewProjectForm({ ...newProjectForm, template: option.id, error: '' })}>
+                        <span className="bento-choice-top">
+                          <strong>{option.title}</strong>
+                          <span className="pop-choice-check"><PopIcon name="check" size={10} strokeWidth={2.8} /></span>
+                        </span>
+                        <small>{option.note}</small>
+                      </button>
+                    ))}
+                  </div>
+                  <label className="pop-field">
+                    <span className="pop-label">Name</span>
+                    <span className="pop-input bento-input">
+                      <PopIcon name="tag" size={14} />
+                      <input autoFocus value={newProjectForm.name} disabled={newProjectForm.busy} spellCheck={false} placeholder="MyJavaApp"
+                        onChange={(event) => setNewProjectForm({ ...newProjectForm, name: event.target.value, error: '' })} />
                     </span>
-                  )}
-                  <button type="button" className="pop-icon-btn" disabled={newProjectForm.busy || !newProjectForm.parent.trim()}
-                    title="New folder inside this location" aria-label="New folder inside this location"
-                    onClick={() => void addNewProjectSubfolder()}>
-                    <PopIcon name="folderPlus" size={16} />
-                  </button>
-                </span>
-              </div>
-              <div className="pop-preview" aria-label="Files that will be created">
-                <div className="pop-preview-root" title={[newProjectForm.parent.trim().replace(/[\\/]+$/, ''), newProjectForm.name.trim()].filter(Boolean).join(newProjectForm.parent.includes('\\') ? '\\' : '/')}>
-                  <PopIcon name="folder" size={14} />
-                  <strong>{newProjectForm.name.trim() || 'project'}</strong>
-                  <small>{newProjectForm.parent.trim().replace(/^\/home\/[^/]+/, '~')}</small>
+                  </label>
+                  <div className="pop-field">
+                    <span className="pop-label">Location</span>
+                    <span className="pop-row">
+                      {window.electronAPI?.chooseFolder ? (
+                        <button type="button" className="pop-input pop-picker bento-input" disabled={newProjectForm.busy}
+                          title={newProjectForm.parent ? `${newProjectForm.parent} — click to change` : 'Click to choose a folder'}
+                          onClick={() => void browseNewProjectLocation()}>
+                          <PopIcon name="folderOpen" size={14} />
+                          <span className="pop-picker-text">{newProjectForm.parent || 'Click to select a location…'}</span>
+                          <span className="pop-picker-hint">Change</span>
+                        </button>
+                      ) : (
+                        <span className="pop-input bento-input">
+                          <PopIcon name="folderOpen" size={14} />
+                          <input value={newProjectForm.parent} disabled={newProjectForm.busy} spellCheck={false}
+                            onChange={(event) => setNewProjectForm({ ...newProjectForm, parent: event.target.value, error: '' })} />
+                        </span>
+                      )}
+                      <button type="button" className="pop-icon-btn bento-icon-btn" disabled={newProjectForm.busy || !newProjectForm.parent.trim()}
+                        title="New folder inside this location" aria-label="New folder inside this location"
+                        onClick={() => void addNewProjectSubfolder()}>
+                        <PopIcon name="folderPlus" size={15} />
+                      </button>
+                    </span>
+                  </div>
                 </div>
-                {(newProjectForm.template || 'maven') === 'maven' && (
-                  <ul>
-                    <li><PopIcon name="folder" size={13} />src/main/java/com/example</li>
-                    <li className="nested"><PopIcon name="java" size={13} />Main.java</li>
-                    <li><PopIcon name="file" size={13} />pom.xml</li>
-                  </ul>
-                )}
+
+                <div className="pop-preview bento-preview" aria-label="Files that will be created">
+                  <div className="bento-preview-main">
+                    <div className="bento-preview-kicker">Structure</div>
+                    <div className="pop-preview-root bento-preview-root" title={[newProjectForm.parent.trim().replace(/[\\/]+$/, ''), newProjectForm.name.trim()].filter(Boolean).join(newProjectForm.parent.includes('\\') ? '\\' : '/')}>
+                      <strong>{newProjectForm.name.trim() || 'project'}/</strong>
+                    </div>
+                    {(newProjectForm.template || 'maven') === 'maven' ? (
+                      <ul className="bento-preview-tree">
+                        <li>└ src/main/java</li>
+                        <li className="nested">Main.java</li>
+                        <li>└ pom.xml</li>
+                      </ul>
+                    ) : (
+                      <ul className="bento-preview-tree">
+                        <li>└ (empty folder)</li>
+                      </ul>
+                    )}
+                  </div>
+                  <div className="bento-preview-meta">
+                    <span>JDK</span>
+                    <strong>{launchCatalog.jdks?.[0]?.label?.replace(/^JDK\s+/i, '') || '17'}</strong>
+                  </div>
+                </div>
               </div>
               {newProjectForm.error && <p className="pop-error" role="alert"><PopIcon name="alert" size={14} />{newProjectForm.error}</p>}
             </div>
-            <footer className="pop-foot">
-              <button type="button" className="pop-btn ghost" disabled={newProjectForm.busy} onClick={() => setNewProjectForm(null)}>Cancel</button>
-              <button type="submit" className="pop-btn primary" disabled={newProjectForm.busy}>
-                {newProjectForm.busy ? 'Creating…' : <>Create project <PopIcon name="arrow" size={15} /></>}
-              </button>
+            <footer className="pop-foot bento-foot">
+              <span className="bento-foot-note">Opens inside current IDE window</span>
+              <div className="bento-foot-actions">
+                <button type="button" className="pop-btn ghost bento-btn-ghost" disabled={newProjectForm.busy} onClick={() => setNewProjectForm(null)}>Cancel</button>
+                <button type="submit" className="pop-btn primary bento-btn-primary" disabled={newProjectForm.busy}>
+                  {newProjectForm.busy ? 'Creating…' : <>Create <PopIcon name="arrow" size={14} /></>}
+                </button>
+              </div>
             </footer>
           </form>
         </dialog>, document.body
@@ -4921,8 +4940,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </div>
         )}
         <div className="mark">
-          <div className="mark-orb is-winter-emblem" title="Ather Studio">
-            <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+          <div className="mark-orb is-winter-emblem" title="Arther Studio">
+            <span className="ather-word-icon" aria-label="ARTHER">ARTHER</span>
             <span className="ather-ice-sheen" aria-hidden="true" />
           </div>
           {isWinterDark && (
@@ -4933,7 +4952,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             </span>
           )}
           <div>
-            <h1>Aether</h1>
+            <h1>Arther</h1>
             <span>AI Studio</span>
           </div>
         </div>
@@ -7415,8 +7434,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             </button>
             <div className="sheet-handle" />
             <div className="vault-hero">
-              <div className="vault-orb is-winter-emblem" title="Ather Studio">
-                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+              <div className="vault-orb is-winter-emblem" title="Arther Studio">
+                <span className="ather-word-icon" aria-label="ARTHER">ARTHER</span>
                 <span className="ather-ice-sheen" aria-hidden="true" />
               </div>
               <div>
@@ -7629,8 +7648,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <div className="modal vault" role="dialog" aria-modal="true" aria-label="Open project" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="vault-hero">
-              <div className="vault-orb is-winter-emblem" title="Ather Studio">
-                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+              <div className="vault-orb is-winter-emblem" title="Arther Studio">
+                <span className="ather-word-icon" aria-label="ARTHER">ARTHER</span>
                 <span className="ather-ice-sheen" aria-hidden="true" />
               </div>
               <div>
@@ -7686,13 +7705,13 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <div className="modal app-modal" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
             <div className="vault-hero">
-              <div className="vault-orb is-winter-emblem" title="Ather Studio">
-                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+              <div className="vault-orb is-winter-emblem" title="Arther Studio">
+                <span className="ather-word-icon" aria-label="ARTHER">ARTHER</span>
                 <span className="ather-ice-sheen" aria-hidden="true" />
               </div>
               <div>
                 <h3>Use on Windows, Mac &amp; Phone</h3>
-                <p>Run Aether Studio as a native app on all your devices with instant sync.</p>
+                <p>Run Arther Studio as a native app on all your devices with instant sync.</p>
               </div>
             </div>
 
@@ -8033,12 +8052,12 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             <div className="sheet-handle" />
             <div className="mobile-menu-head">
               <div className="mark">
-                <div className="mark-orb is-winter-emblem" title="Ather Studio">
-                  <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+                <div className="mark-orb is-winter-emblem" title="Arther Studio">
+                  <span className="ather-word-icon" aria-label="ARTHER">ARTHER</span>
                   <span className="ather-ice-sheen" aria-hidden="true" />
                 </div>
                 <div>
-                  <h1>Aether Studio</h1>
+                  <h1>Arther Studio</h1>
                   <span>Settings &amp; Tools</span>
                 </div>
               </div>
