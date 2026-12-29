@@ -2,11 +2,21 @@ export function javaOutline(path, source) {
   if (!path?.endsWith('.java')) return []
   const mask = (match) => match.replace(/[^\r\n]/g, ' ')
   const code = source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, mask)
-  const declarations = /^\s*(?:(?:public|protected|private|static|final|abstract|synchronized|default|native|strictfp|sealed)\s+)*(?:(class|interface|enum|record)\s+([\w$]+)|([\w$.<>?,\[\] ]+)\s+([\w$]+)\s*\(([^;{}()]*)\)\s*(?:throws\s+[^;{}]+)?(?:\{|;))/gm
+  const declarations = /^[ \t]*(?:@[\w$.]+(?:\s*\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final|abstract|synchronized|default|native|strictfp|sealed|non-sealed)\s+)*(?:(class|interface|enum|record)\s+([\w$]+)|(?:<[\w$,\s?.&]+>\s+)?([\w$.<>?,\[\]](?:[\w$.<>?,\[\] ]*[\w$.<>?,\[\]])?)\s+([\w$]+)\s*\(([^;{}()]*)\)\s*(?:throws\s+[^;{}]+)?(?:\{|;))/gm
   return Array.from(code.matchAll(declarations), (entry) => {
     const [, type, className, returnType, method, parameters] = entry
-    if (!type && /^(?:return|throw|new|else)\b/.test(returnType.trim())) return null
+    const cleanReturnType = returnType ? returnType.trim() : ''
+    if (!type && (!cleanReturnType || /^(?:return|throw|new|else|if|while|for|switch|catch|case)\b/.test(cleanReturnType))) return null
     const offset = entry.index + entry[0].search(/\S/)
+    // Skip method-call statements ending with `;` inside method bodies (depth >= 2)
+    if (!type && entry[0].trimEnd().endsWith(';')) {
+      let d = 0
+      for (let k = 0; k < offset; k++) {
+        if (code[k] === '{') d++
+        else if (code[k] === '}') d = Math.max(0, d - 1)
+      }
+      if (d !== 1) return null
+    }
     const startLine = code.slice(0, offset).split('\n').length
 
     // Brace matching to calculate endLine and method minimization range
@@ -26,6 +36,7 @@ export function javaOutline(path, source) {
         }
         idx++
       }
+      if (depth > 0) endOffset = Math.max(offset, code.length - 1)
       endLine = code.slice(0, endOffset).split('\n').length
     }
 

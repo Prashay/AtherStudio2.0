@@ -855,6 +855,7 @@ function showPromptDialog({ message = 'Enter name:', title = 'New Item', default
     .titles { display: grid; min-width: 0; }
     .title { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
     .message { color: var(--muted); font-size: 12px; }
+    form { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 14px; }
     .field {
       display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px;
       color: var(--muted); background: color-mix(in srgb, var(--bg) 80%, black); border: 1px solid color-mix(in srgb, var(--tone) 12%, transparent); border-radius: 10px;
@@ -879,35 +880,78 @@ function showPromptDialog({ message = 'Enter name:', title = 'New Item', default
     <span class="badge">${iconSvg}</span>
     <div class="titles"><div class="title">${safeTitle}</div><div class="message">${safeMsg}</div></div>
   </div>
-  <label class="field">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>
-    <input id="prompt-input" type="text" autofocus autocomplete="off" spellcheck="false" />
-  </label>
-  <div class="actions">
-    <button class="cancel" id="btn-cancel" type="button">Cancel</button>
-    <button class="confirm" id="btn-ok" type="button">${kind.startsWith('new') ? 'Create' : 'OK'}
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
-    </button>
-  </div>
+  <form id="prompt-form">
+    <label class="field">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>
+      <input id="prompt-input" type="text" autofocus autocomplete="off" spellcheck="false" />
+    </label>
+    <div class="actions">
+      <button class="cancel" id="btn-cancel" type="button">Cancel</button>
+      <button class="confirm" id="btn-ok" type="submit">${kind.startsWith('new') ? 'Create' : 'OK'}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+  </form>
   <script>
+    const form = document.getElementById('prompt-form');
     const input = document.getElementById('prompt-input');
+    const okBtn = document.getElementById('btn-ok');
+    const cancelBtn = document.getElementById('btn-cancel');
     input.value = ${safeDef};
-    setTimeout(() => { input.focus(); input.select(); }, 50);
+    let focusedOnce = false;
+    function focusInput() {
+      input.focus();
+      if (!focusedOnce) {
+        input.select();
+        focusedOnce = true;
+      }
+    }
+    focusInput();
+    window.addEventListener('focus', () => {
+      if (document.activeElement !== input && document.activeElement !== cancelBtn && document.activeElement !== okBtn) {
+        focusInput();
+      }
+    });
+    setTimeout(focusInput, 40);
+
+    let submitted = false;
     function submitVal(val) {
+      if (submitted) return;
+      submitted = true;
       window.location.href = 'prompt-action://dialog?value=' + encodeURIComponent(val === null ? '__CANCELLED__' : val);
     }
-    document.getElementById('btn-ok').onclick = () => submitVal(input.value);
-    document.getElementById('btn-cancel').onclick = () => submitVal(null);
-    input.onkeydown = (e) => {
-      if (e.key === 'Enter') submitVal(input.value);
-      if (e.key === 'Escape') submitVal(null);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitVal(input.value);
+    });
+    okBtn.onclick = (e) => {
+      e.preventDefault();
+      submitVal(input.value);
     };
+    cancelBtn.onclick = () => submitVal(null);
+    document.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        submitVal(null);
+        return;
+      }
+      if ((e.key === 'Enter' || e.code === 'NumpadEnter') && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (document.activeElement === cancelBtn) return;
+        e.preventDefault();
+        submitVal(input.value);
+      }
+    });
   </script>
 </body>
 </html>`
 
     promptWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(promptHtml))
-    promptWin.once('ready-to-show', () => promptWin.show())
+    promptWin.once('ready-to-show', () => {
+      promptWin.show()
+      promptWin.focus()
+      promptWin.webContents.focus()
+    })
   })
 }
 

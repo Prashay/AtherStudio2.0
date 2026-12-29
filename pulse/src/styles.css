@@ -9876,3 +9876,294 @@ html[data-ide-theme^="mono-"] ::selection { background: color-mix(in srgb, var(-
   html[data-ide-theme^="mono-"] .workspace::before { display: none; }
   html[data-ide-theme^="mono-"] .dashboard-container { animation: none; background: transparent; }
 }
+
+/* ═════════ Synced Accent & Charts across ALL Ather Studio IDE themes ═════════ */
+html[data-ide-synced] .brand-logo-img {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+html[data-ide-synced] :is(.btn.primary, .send-btn:not(.danger)) {
+  background: var(--accent-gradient, var(--accent));
+  color: var(--accent-ink, #ffffff);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+html[data-ide-synced] :is(.overview-track > span, .overview-activity .overview-track > span, .overview-segments span:first-child) {
+  background: var(--accent-gradient, var(--accent));
+}
+html[data-ide-synced] :is(.sidebar :is(.side-tab.active, .tree-item.active, .env-row.active), .workspace .pane-tab.active) {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+
+/* ═════════ Winter Dark Theme — Monochrome Black & White Ice Glass ═════════ */
+html[data-ide-theme="winter-dark"] {
+  color-scheme: dark;
+  --bg: #050506;
+  --bg-1: #0b0b0d;
+  --bg-2: rgba(9, 9, 11, 0.78);
+  --bg-3: #141417;
+  --bg-4: #1c1c20;
+  --bg-hover: rgba(255, 255, 255, 0.08);
+  --bg-active: rgba(255, 255, 255, 0.13);
+  --border: rgba(255, 255, 255, 0.17);
+  --border-soft: rgba(255, 255, 255, 0.11);
+  --text: #f4f4f6;
+  --text-dim: #d4d4d8;
+  --text-mute: #9ca3af;
+  --ok: #e4e4e7;
+  --warn: #d4d4d8;
+  --err: #fda4af;
+  --info: #f4f4f6;
+  --ice-frost: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.014) 45%, rgba(0, 0, 0, 0.45));
+  --ice-shadow: 0 12px 34px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 22px rgba(255, 255, 255, 0.04);
+}
+html[data-ide-theme="winter-dark"] .app {
+  background:
+    radial-gradient(62% 52% at 12% 0%, rgba(255, 255, 255, 0.11), transparent 68%),
+    radial-gradient(48% 58% at 92% 14%, rgba(228, 228, 231, 0.08), transparent 64%),
+    radial-gradient(54% 48% at 50% 100%, rgba(161, 161, 170, 0.09), transparent 72%),
+    linear-gradient(180deg, #020203 0%, #070709 55%, #030304 100%) !important;
+}
+html[data-ide-theme="winter-dark"] .dashboard-container { background: transparent; }
+html[data-ide-theme="winter-dark"] :is(.topbar, .sidebar, .app-footer, .right-sidebar-panel, .kpi-card, .dash-card, .dash-hero, .workspace, .console-drawer) {
+  background: var(--ice-frost), rgba(9, 9, 11, 0.74) !important;
+  border-color: var(--border) !important;
+  box-shadow: var(--ice-shadow) !important;
+  backdrop-filter: blur(22px) saturate(1.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+}
+html[data-ide-theme="winter-dark"] .topbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(10, 10, 12, 0.78)), rgba(6, 6, 8, 0.82) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html[data-ide-theme="winter-dark"] :is(.tabs, .pane-tabs, .req-crumbbar, .editor, .editor-bottom-area, .response-pane, .response-pane .pane-body) {
+  background: rgba(6, 6, 8, 0.42) !important;
+}
+html[data-ide-theme="winter-dark"] .workspace {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+}
+html[data-ide-theme="winter-dark"] .workspace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--mono-angle),
+    transparent 0 68%,
+    rgba(255, 255, 255, 0.24) 82%,
+    rgba(255, 255, 255, 0.56) 88%,
+    transparent 96%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: pulse-mono-edge-spin 18s linear infinite;
+}
+html[data-ide-theme="winter-dark"] .brand-logo-img {
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+html[data-ide-theme="winter-dark"] :is(.top-dropdown-menu, .plus-dropdown, .tab-menu, .ctx, .variable-input-menu, .modal) {
+  background: rgba(11, 11, 14, 0.92) !important;
+  color: #f4f4f6 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(22px);
+}
+html[data-ide-theme="winter-dark"] :is(input, select, textarea) {
+  background-color: rgba(4, 4, 6, 0.65);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--text);
+}
+html[data-ide-theme="winter-dark"] select option { background: #0e0e12; color: #f4f4f6; }
+html[data-ide-theme="winter-dark"] :is(.collection-card, .env-var-row, .history-stream-row, .kv-mode-toggle-btn) {
+  background: rgba(255, 255, 255, 0.045) !important;
+  border-color: var(--border-soft) !important;
+}
+html[data-ide-theme="winter-dark"] :is(.tab.active, .view-tab.active, .side-tab.active, .tree-item.active, .env-row.active) {
+  background: rgba(255, 255, 255, 0.13) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.32) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+html[data-ide-theme="winter-dark"] :is(.method-get, .method-post, .method-put, .method-patch, .method-delete, .method-head, .method-options, .method-ws) {
+  color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+html[data-ide-theme="winter-dark"] :is(.btn-primary, .btn.primary, .send-btn:not(.danger)) {
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) var(--accent, #f4f4f6) !important;
+  background-size: 260% 100% !important;
+  color: var(--accent-ink, #070709) !important;
+  animation: pulse-mono-sheen 4s ease-in-out infinite;
+}
+html[data-ide-theme="winter-dark"] :is(.overview-mono, .dashboard-overview) .overview-track {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-ide-theme="winter-dark"] :is(.overview-mono, .dashboard-overview) .overview-track > span,
+html[data-ide-theme="winter-dark"] :is(.overview-mono, .dashboard-overview) .overview-segments span:first-child {
+  background: var(--accent, #e4e4e7);
+}
+html[data-ide-theme="winter-dark"] .overview-mono .overview-ring {
+  background: rgba(255, 255, 255, 0.12);
+}
+html[data-ide-theme="winter-dark"] .overview-mono .overview-ring span {
+  background: #0c0c0f;
+  color: #f4f4f6;
+}
+html[data-ide-theme="winter-dark"] .overview-mono .graphite-trend svg {
+  color: var(--accent, #e4e4e7);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ide-theme="winter-dark"] .workspace::after { animation: none; opacity: .5; }
+  html[data-ide-theme="winter-dark"] :is(.btn-primary, .btn.primary, .send-btn) { animation: none; }
+}
+
+/* ═════════ Craft Dark Themes: Raycast Command & Linear Craft ═════════ */
+html[data-ide-theme="raycast"] {
+  color-scheme: dark;
+  --bg: #07080a;
+  --bg-1: #0d0d0d;
+  --bg-2: #0d0d0d;
+  --bg-3: #101111;
+  --bg-4: #121212;
+  --bg-hover: #18191a;
+  --bg-active: #1a1c1e;
+  --border: #242728;
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --text: #f4f4f6;
+  --text-dim: #cdcdcd;
+  --text-mute: #9c9c9d;
+  --ok: #59d499;
+  --warn: #ffc533;
+  --err: #ff6161;
+  --info: #57c1ff;
+}
+html[data-ide-theme="linear"] {
+  color-scheme: dark;
+  --bg: #010102;
+  --bg-1: #0f1011;
+  --bg-2: #0f1011;
+  --bg-3: #141516;
+  --bg-4: #18191a;
+  --bg-hover: #18191a;
+  --bg-active: #191a1b;
+  --border: #23252a;
+  --border-soft: #23252a;
+  --text: #f7f8f8;
+  --text-dim: #d0d6e0;
+  --text-mute: #8a8f98;
+  --ok: #27a644;
+  --warn: #f59e0b;
+  --err: #e5484d;
+  --info: #828fff;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) .app {
+  background: var(--bg) !important;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) .dashboard-container {
+  background: transparent;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) :is(.topbar, .sidebar, .app-footer, .right-sidebar-panel, .kpi-card, .dash-card, .dash-hero, .workspace, .console-drawer) {
+  background: var(--bg-1) !important;
+  border-color: var(--border) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ide-theme="raycast"] .topbar {
+  background: #07080a !important;
+  box-shadow: inset 0 1px 0 rgba(255, 87, 87, 0.45) !important;
+}
+html[data-ide-theme="linear"] .topbar {
+  background: #010102 !important;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) :is(.tabs, .pane-tabs, .req-crumbbar, .editor, .editor-bottom-area, .response-pane, .response-pane .pane-body) {
+  background: var(--bg) !important;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) :is(.top-dropdown-menu, .plus-dropdown, .tab-menu, .ctx, .variable-input-menu, .modal) {
+  background: var(--bg-1) !important;
+  border-color: var(--border) !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72) !important;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) :is(input, select, textarea) {
+  background-color: var(--bg-3);
+  border-color: var(--border);
+  color: var(--text);
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) select option {
+  background: var(--bg-1);
+  color: var(--text);
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) :is(.tab.active, .view-tab.active, .side-tab.active, .tree-item.active, .env-row.active) {
+  background: var(--bg-4) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+  box-shadow: inset 2px 0 0 var(--accent) !important;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) .tab.active {
+  box-shadow: inset 0 -2px 0 var(--accent) !important;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) :is(.btn.primary, .btn-primary, .send-btn:not(.danger)) {
+  background: var(--accent) !important;
+  color: var(--accent-ink, #000000) !important;
+  border-color: var(--accent) !important;
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) .graphite-trend svg {
+  color: var(--accent);
+}
+html:is([data-ide-theme="raycast"], [data-ide-theme="linear"]) .brand-logo-img {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+/* ═════════ Ambient Glass Backdrop (synced with IDE Glass Backdrop Effect setting) ═════════ */
+html[data-ide-synced][data-ambient-glass="on"] {
+  --ambient-glass-image: url("./theme-wallpapers/obsidian-wave-backdrop.jpg");
+}
+html[data-ide-synced][data-ambient-glass="on"][data-ambient-backdrop="focus-leopard"] {
+  --ambient-glass-image: url("./theme-wallpapers/focus-leopard-backdrop.jpg");
+}
+html[data-ide-synced][data-ambient-glass="on"]:not([data-ide-theme="light"]):not([data-ide-theme="winter-dark"]) .app {
+  position: relative;
+  isolation: isolate;
+  background: #07080b !important;
+}
+html[data-ide-synced][data-ambient-glass="on"]:not([data-ide-theme="light"]):not([data-ide-theme="winter-dark"]) .app::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ambient-glass-image) center / cover no-repeat;
+  opacity: var(--ambient-glass-opacity, 0.12);
+  filter: contrast(1.06) saturate(1.05);
+}
+html[data-ide-synced][data-ambient-glass="on"]:not([data-ide-theme="light"]):not([data-ide-theme="winter-dark"]) :is(.topbar, .sidebar, .app-footer, .right-sidebar-panel, .kpi-card, .dash-card, .dash-hero, .workspace, .console-drawer) {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.008) 48%, transparent), rgba(15, 17, 23, 0.62) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  backdrop-filter: blur(22px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.35) !important;
+}
+html[data-ide-synced][data-ambient-glass="on"]:not([data-ide-theme="light"]):not([data-ide-theme="winter-dark"]) :is(.tabs, .pane-tabs, .req-crumbbar, .editor, .editor-bottom-area, .response-pane, .response-pane .pane-body) {
+  background: rgba(10, 12, 16, 0.45) !important;
+}
+html[data-ide-synced][data-ambient-glass="on"][data-ide-theme="light"] .app {
+  position: relative;
+  isolation: isolate;
+  background: #eff2f6 !important;
+}
+html[data-ide-synced][data-ambient-glass="on"][data-ide-theme="light"] .app::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ambient-glass-image) center / cover no-repeat;
+  opacity: var(--ambient-glass-opacity, 0.12);
+  filter: invert(1) contrast(1.04);
+}
+html[data-ide-synced][data-ambient-glass="on"][data-ide-theme="light"] :is(.topbar, .sidebar, .app-footer, .right-sidebar-panel, .kpi-card, .dash-card, .dash-hero, .workspace, .console-drawer) {
+  background: rgba(250, 251, 253, 0.68) !important;
+  backdrop-filter: blur(22px) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
+}

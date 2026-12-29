@@ -563,7 +563,10 @@ function TreeNode({
   const hasErrorInside = isDir && fileErrors && Array.from(fileErrors).some((p) => p.startsWith((displayNode.path || node.path) + '/'))
   const needsLoad = isDir && open && !displayNode.children?.length && !displayNode.directoryLoaded
   const directoryPath = displayNode.path
-  const isSelected = Boolean(selectedTreePath && (selectedTreePath === displayNode.path || selectedTreePath === node.path))
+  const hasExplicitSelection = selectedTreePath !== null && selectedTreePath !== undefined
+  const isSelected = Boolean(hasExplicitSelection && (selectedTreePath === displayNode.path || selectedTreePath === node.path))
+  const isCurrentOpen = !isDir && active === node.path
+  const isTreeActive = isSelected || (!hasExplicitSelection && isCurrentOpen)
   const isCut = Boolean(cutPath && displayNode.path && (displayNode.path === cutPath || displayNode.path.startsWith(cutPath + '/')))
   const isDropTarget = Boolean(isDir && dragOverPath !== null && dragOverPath === displayNode.path)
   const [loadError, setLoadError] = useState(false)
@@ -585,7 +588,7 @@ function TreeNode({
         aria-current={!isDir && active === node.path ? "true" : undefined}
         data-project-path={node.path}
         draggable={Boolean(canDrag && displayNode.path)}
-        className={`tree-item ${active === node.path ? 'on' : ''} ${isSelected ? 'tree-item-selected' : ''} ${isCut ? 'tree-item-cut' : ''} ${isDropTarget ? 'tree-item-drop-target' : ''} ${isTargetDir ? 'tree-item-target' : ''} ${hasError ? 'tree-item-has-error' : hasErrorInside ? 'tree-item-has-error-inside' : ''}`}
+        className={`tree-item ${isTreeActive ? 'on' : ''} ${isSelected ? 'tree-item-selected' : ''} ${isCurrentOpen && !isTreeActive ? 'tree-item-open' : ''} ${isCut ? 'tree-item-cut' : ''} ${isDropTarget ? 'tree-item-drop-target' : ''} ${isTargetDir ? 'tree-item-target' : ''} ${hasError ? 'tree-item-has-error' : hasErrorInside ? 'tree-item-has-error-inside' : ''}`}
         style={{ paddingLeft: 7 + depth * 14 }}
         onClick={() => {
           onSelectTreePath?.(displayNode.path)
@@ -593,6 +596,7 @@ function TreeNode({
           else onOpen(node.path)
         }}
         onContextMenu={(event) => {
+          event.stopPropagation()
           onSelectTreePath?.(displayNode.path)
           onProjectMenu(event, displayNode)
         }}
@@ -785,9 +789,10 @@ export default function App() {
   const [pendingDelete, setPendingDelete] = useState(null)
   const deleteDialog = useRef(null)
   const newProjectDialog = useRef(null)
+  const newProjectNameInputRef = useRef(null)
   const [newProjectForm, setNewProjectForm] = useState(null)
   const [fileClipboard, setFileClipboard] = useState(null)
-  const [selectedTreePath, setSelectedTreePath] = useState('')
+  const [selectedTreePath, setSelectedTreePath] = useState(null)
   const [draggedTreePath, setDraggedTreePath] = useState('')
   const [dragOverTreePath, setDragOverTreePath] = useState(null)
   const [transferDialog, setTransferDialog] = useState(null)
@@ -1012,6 +1017,7 @@ export default function App() {
   if (!doubleShiftRef.current) doubleShiftRef.current = createDoubleShiftDetector()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState(null)
+  const [topbarPopoverOpen, setTopbarPopoverOpen] = useState(false)
   const [pulseSettings, setPulseSettings] = useState(null)
   const [mdMode, setMdMode] = useState(() => {
     const s = loadSettings()
@@ -1143,28 +1149,40 @@ export default function App() {
     document.documentElement.style.setProperty('--ambient-glass-opacity', String(glassOpacity))
   }, [settings.theme, settings.workbenchTheme, settings.ambientGlassEnabled, settings.ambientGlassBackdrop, settings.ambientGlassOpacity])
 
-  // Share the IDE theme (accent, fonts, wallpaper) with Pulse Studio / Dashboard.
+  // Share the IDE theme (accent, fonts, wallpaper, glass backdrop) with Pulse Studio / Dashboard.
   const sendPulseTheme = useCallback(() => {
     const ide = normalizeWorkbenchTheme(settings.workbenchTheme)
     const PULSE_MAP = { glass: 'glass', light: 'light', liquid: 'apple-dark', 'winter-dark': 'dark', raycast: 'dark', linear: 'dark', 'mono-graphite': 'dark', 'mono-slate': 'dark', 'mono-ink': 'dark', 'mono-stone': 'dark' }
     const root = getComputedStyle(document.documentElement)
     const appEl = document.querySelector('.app')
     const app = appEl ? getComputedStyle(appEl) : root
+    const readVar = (name) => app.getPropertyValue(name).trim() || root.getPropertyValue(name).trim()
+    const rawOpacity = Number(settings.ambientGlassOpacity)
+    const glassOpacity = Number.isFinite(rawOpacity) ? Math.min(0.32, Math.max(0.03, rawOpacity)) : 0.12
     const payload = {
       pulseTheme: PULSE_MAP[ide] || 'dark',
       ideTheme: ide,
-      accent: root.getPropertyValue('--ui-accent').trim() || '#ff7624',
-      accentInk: root.getPropertyValue('--ui-accent-ink').trim() || '#21130d',
+      themeAccent: settings.theme || 'theme-default',
+      accent: readVar('--ui-accent') || readVar('--glass-action') || '#ff7624',
+      accentInk: readVar('--ui-accent-ink') || readVar('--glass-action-ink') || '#21130d',
+      bg: readVar('--theme-bg'),
+      surface: readVar('--theme-side'),
+      card: readVar('--theme-card'),
+      text: readVar('--theme-text'),
+      muted: readVar('--theme-muted'),
       font: app.getPropertyValue('--sans').trim() || app.fontFamily,
-      mono: settings.editorFontFamily || root.getPropertyValue('--ui-mono').trim()
+      mono: settings.editorFontFamily || readVar('--ui-mono'),
+      ambientGlass: settings.ambientGlassEnabled !== false ? 'on' : 'off',
+      ambientBackdrop: settings.ambientGlassBackdrop === 'focus-leopard' ? 'focus-leopard' : 'obsidian-wave',
+      ambientOpacity: String(glassOpacity)
     }
     pulseBridge?.setTheme?.(payload)
     try { pulseFrameRef.current?.contentWindow?.postMessage({ type: 'ather:theme', theme: payload }, window.location.origin) } catch {}
-  }, [settings.workbenchTheme, settings.editorFontFamily, pulseBridge])
+  }, [settings.theme, settings.workbenchTheme, settings.editorFontFamily, settings.ambientGlassEnabled, settings.ambientGlassBackdrop, settings.ambientGlassOpacity, pulseBridge])
   useEffect(() => {
     const frame = requestAnimationFrame(sendPulseTheme)
     return () => cancelAnimationFrame(frame)
-  }, [sendPulseTheme, settings.theme])
+  }, [sendPulseTheme, pulseMode])
 
   // One common Settings page: Studio & Dashboard (Pulse) settings live in the IDE Settings.
   const updatePulseSettings = useCallback((patch) => {
@@ -1202,11 +1220,44 @@ export default function App() {
     }
   }, [pulseBridge])
 
-  // Keep the Settings page above the Pulse view while it is open.
+  // Keep IDE overlays (Settings, topbar popovers, menus, dialogs) above the Pulse view while open.
+  const anyPulseOverlayOpen = Boolean(
+    settingsOpen || topbarPopoverOpen || menuOpen || pickerOpen ||
+    vaultOpen || appModalOpen || historyOpen || folderOpen ||
+    newProjectForm || welcomeModalOpen || widgetsOpen || searchEverywhere
+  )
   useEffect(() => {
-    pulseBridge?.setOverlay?.(settingsOpen)
+    pulseBridge?.setOverlay?.(anyPulseOverlayOpen)
     if (settingsOpen) updatePulseSettings({ action: 'requestState' })
-  }, [settingsOpen, pulseBridge, updatePulseSettings])
+  }, [anyPulseOverlayOpen, settingsOpen, pulseBridge, updatePulseSettings])
+
+  const syncTopbarPopoverState = useCallback(() => {
+    setTopbarPopoverOpen(Boolean(document.querySelector('details.toolbar-popover[open]')))
+  }, [])
+
+  useEffect(() => {
+    const closeOutsidePopovers = (event) => {
+      const openPopovers = Array.from(document.querySelectorAll('details.toolbar-popover[open]'))
+      if (!openPopovers.length) return
+      if (event.type === 'keydown') {
+        if (event.key !== 'Escape') return
+        openPopovers.forEach((el) => { el.open = false })
+        setTopbarPopoverOpen(false)
+        return
+      }
+      const clickedInsideAny = openPopovers.some((el) => el.contains(event.target))
+      if (!clickedInsideAny) {
+        openPopovers.forEach((el) => { el.open = false })
+        setTopbarPopoverOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeOutsidePopovers)
+    document.addEventListener('keydown', closeOutsidePopovers)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutsidePopovers)
+      document.removeEventListener('keydown', closeOutsidePopovers)
+    }
+  }, [])
 
   const exportErrorLog = (errorText, index, format = 'markdown') => {
     const lastUserPrompt = [...messages.slice(0, index + 1)].reverse().find((m) => m.role === 'user')?.text || ''
@@ -1721,7 +1772,11 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
 
   useEffect(() => {
     pulseBridge?.setEnabled?.(pulseEnabled)
-  }, [pulseBridge, pulseEnabled])
+    if (pulseEnabled) {
+      const frame = requestAnimationFrame(sendPulseTheme)
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [pulseBridge, pulseEnabled, sendPulseTheme])
 
   useEffect(() => {
     const current = pulseMode || (mode === 'agent' ? 'agent' : 'ide')
@@ -2127,6 +2182,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     const openedWorkspace = workspaceRef.current
     if (tabs.some((tab) => tab.path === p)) {
       setActive(p)
+      setSelectedTreePath(p || null)
       setEditorNotice('')
       setPane('editor')
       return
@@ -2139,7 +2195,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       } else if (virtualFiles && virtualFiles.has(p)) {
         content = await virtualFiles.get(p).text()
       } else {
-        const res = await fetch(`/api/file?path=${encodeURIComponent(p)}`)
+        const projectParam = openedWorkspace?.root ? `&project=${encodeURIComponent(openedWorkspace.root)}` : ''
+        const res = await fetch(`/api/file?path=${encodeURIComponent(p)}${projectParam}`)
         const data = await res.json()
         if (data.type !== 'file') return
         content = data.content
@@ -2150,6 +2207,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         return [...prev, { path: p, content }]
       })
       setActive(p)
+      setSelectedTreePath(p || null)
       setEditorNotice('')
       setPane('editor')
     } catch (err) {
@@ -2161,10 +2219,103 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   tabsRef.current = tabs
   const activeRef = useRef(active)
   activeRef.current = active
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
+  const webDirHandleRef = useRef(webDirHandle)
+  webDirHandleRef.current = webDirHandle
+  const virtualFilesRef = useRef(virtualFiles)
+  virtualFilesRef.current = virtualFiles
+  const autoSaveTimersRef = useRef(new Map())
+  const autoSavePendingRef = useRef(new Map())
+  const autoSaveInFlightRef = useRef(new Map())
   const caretOffsetRef = useRef(0)
   caretOffsetRef.current = caretState.path === active ? caretState.offset : 0
   const undoRef = useRef(null)
   const redoRef = useRef(null)
+
+  const performAutoSave = useCallback(async (key, { keepalive = false } = {}) => {
+    if (autoSaveInFlightRef.current.has(key)) return autoSaveInFlightRef.current.get(key)
+    const runPromise = (async () => {
+      while (autoSavePendingRef.current.has(key)) {
+        const job = autoSavePendingRef.current.get(key)
+        autoSavePendingRef.current.delete(key)
+        if (!job?.path || typeof job.content !== 'string') continue
+        const { path: filePath, content, workspace: saveWs, handle } = job
+        if (!saveWs?.root || virtualFilesRef.current) continue
+        try {
+          if (handle) {
+            await writeFileToHandle(handle, filePath, content)
+          } else {
+            const response = await fetch('/api/file', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ path: filePath, content, project: saveWs.root }),
+              keepalive
+            })
+            if (!response.ok) continue
+          }
+          if (workspaceRef.current?.root === saveWs.root) {
+            setDirty((prev) => ({ ...prev, [filePath]: content }))
+          }
+        } catch {}
+      }
+    })().finally(() => {
+      autoSaveInFlightRef.current.delete(key)
+    })
+    autoSaveInFlightRef.current.set(key, runPromise)
+    return runPromise
+  }, [])
+
+  const scheduleAutoSave = useCallback((filePath, content, delayMs = 400) => {
+    const curWs = workspaceRef.current
+    if (!filePath || settingsRef.current?.editorAutoSave === false || !curWs?.root || virtualFilesRef.current) return
+    const key = `${curWs.root}::${filePath}`
+    autoSavePendingRef.current.set(key, {
+      path: filePath,
+      content,
+      workspace: curWs,
+      handle: webDirHandleRef.current
+    })
+    const prevTimer = autoSaveTimersRef.current.get(key)
+    if (prevTimer) clearTimeout(prevTimer)
+    const timer = setTimeout(() => {
+      autoSaveTimersRef.current.delete(key)
+      void performAutoSave(key)
+    }, delayMs)
+    autoSaveTimersRef.current.set(key, timer)
+  }, [performAutoSave])
+
+  const flushAutoSave = useCallback(async (targetPath = null, { keepalive = false } = {}) => {
+    const keys = []
+    for (const [key, timer] of autoSaveTimersRef.current.entries()) {
+      const job = autoSavePendingRef.current.get(key)
+      if (!targetPath || job?.path === targetPath || key.endsWith(`::${targetPath}`)) {
+        clearTimeout(timer)
+        autoSaveTimersRef.current.delete(key)
+        keys.push(key)
+      }
+    }
+    for (const [key, job] of autoSavePendingRef.current.entries()) {
+      if (!keys.includes(key) && (!targetPath || job?.path === targetPath || key.endsWith(`::${targetPath}`))) {
+        keys.push(key)
+      }
+    }
+    await Promise.all(keys.map((key) => performAutoSave(key, { keepalive })))
+  }, [performAutoSave])
+
+  useEffect(() => {
+    const onBlurOrHide = () => { void flushAutoSave(null) }
+    const onVisibility = () => { if (document.visibilityState === 'hidden') void flushAutoSave(null, { keepalive: true }) }
+    const onBeforeUnload = () => { void flushAutoSave(null, { keepalive: true }) }
+    window.addEventListener('blur', onBlurOrHide)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      window.removeEventListener('blur', onBlurOrHide)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+    }
+  }, [flushAutoSave])
 
   const findDiffOffset = (prevStr = '', nextStr = '') => {
     const len = Math.min(prevStr.length, nextStr.length)
@@ -2210,6 +2361,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     setTabs((prev) => prev.map((t) => (t.path === targetPath ? { ...t, content: value } : t)))
     if (prevTab) {
       setDirty((d) => ({ ...d, [targetPath]: d[targetPath] ?? prevTab.content }))
+      const lineChanged = prevValue.split('\n').length !== value.split('\n').length
+      scheduleAutoSave(targetPath, value, lineChanged || meta.immediateSave ? 60 : 400)
     }
     setEditorNotice('')
   }
@@ -2288,12 +2441,21 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         const response = await fetch('/api/file', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: savedPath, content: savedContent })
+          body: JSON.stringify({ path: savedPath, content: savedContent, project: savingWorkspace?.root })
         })
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
           throw new Error(data.error || `HTTP ${response.status}`)
         }
+      }
+      if (savingWorkspace?.root) {
+        const key = `${savingWorkspace.root}::${savedPath}`
+        const pendingTimer = autoSaveTimersRef.current.get(key)
+        if (pendingTimer) {
+          clearTimeout(pendingTimer)
+          autoSaveTimersRef.current.delete(key)
+        }
+        autoSavePendingRef.current.delete(key)
       }
       if (workspaceRef.current !== savingWorkspace) return false
       setDirty((prev) => ({ ...prev, [savedPath]: savedContent }))
@@ -2386,33 +2548,60 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     typeof dirty[tab.path] === 'string' && dirty[tab.path] !== tab.content
   )
 
-  const closeEditorTabs = (path, closeOthers = false, scope = 'single') => {
-    const index = tabs.findIndex((tab) => tab.path === path)
-    if (savingRef.current || index < 0) return
-    const closing = tabs.filter((tab, position) => {
+  const closeEditorTabs = async (path, closeOthers = false, scope = 'single') => {
+    const initialTabs = tabsRef.current
+    const index = initialTabs.findIndex((tab) => tab.path === path)
+    if (index < 0) return
+    const closing = initialTabs.filter((tab, position) => {
       if (scope === 'all') return true
       if (scope === 'right') return position > index
       return closeOthers ? tab.path !== path : tab.path === path
     })
     if (!closing.length) return
 
-    const unsaved = closing.filter(isDirty)
+    const autoSaveEnabled = settingsRef.current?.editorAutoSave !== false && workspaceRef.current?.root && !virtualFilesRef.current
+    if (autoSaveEnabled) {
+      await Promise.race([
+        Promise.all(closing.map((tab) => flushAutoSave(tab.path))),
+        new Promise((resolve) => setTimeout(resolve, 600))
+      ])
+    } else if (savingRef.current) {
+      return
+    }
+
+    const latestTabs = tabsRef.current
+    const closingPaths = new Set(closing.map((tab) => tab.path))
+    const latestClosing = latestTabs.filter((tab) => closingPaths.has(tab.path))
+    if (!latestClosing.length) return
+    const pendingPaths = new Set(Array.from(autoSavePendingRef.current.values()).map((j) => j.path))
+    const unsaved = latestClosing.filter((tab) => isDirty(tab) && !(autoSaveEnabled && !pendingPaths.has(tab.path)))
     if (unsaved.length && !window.confirm(
       `Discard unsaved changes to the following files?\n\n${unsaved.map((tab) => tab.path).join('\n')}`
     )) return
 
-    const closedPaths = new Set(closing.map((tab) => tab.path))
-    const remaining = tabs.filter((tab) => !closedPaths.has(tab.path))
-    if (!webDirHandle && !virtualFiles && workspace.root) {
+    const closedPaths = new Set(latestClosing.map((tab) => tab.path))
+    const remaining = latestTabs.filter((tab) => !closedPaths.has(tab.path))
+    const curWsRoot = workspaceRef.current?.root
+    if (!webDirHandleRef.current && !virtualFilesRef.current && curWsRoot) {
       setClosedEditorFiles((previous) => [
-        ...closing.map((tab) => ({ root: workspace.root, path: tab.path })),
-        ...previous.filter((item) => item.root !== workspace.root || !closedPaths.has(item.path))
+        ...latestClosing.map((tab) => ({ root: curWsRoot, path: tab.path })),
+        ...previous.filter((item) => item.root !== curWsRoot || !closedPaths.has(item.path))
       ].slice(0, 30))
+      if (!remaining.length) {
+        try {
+          localStorage.removeItem(lastFileKey(curWsRoot))
+          localStorage.removeItem('aether.lastFile:' + curWsRoot)
+        } catch {}
+      }
     }
     setTabs(remaining)
-    if (closeOthers || closedPaths.has(active)) {
-      setActive(closeOthers ? path : remaining[Math.min(index, remaining.length - 1)]?.path || '')
+    if (closeOthers || closedPaths.has(activeRef.current)) {
+      const nextActivePath = closeOthers ? path : remaining[Math.min(index, remaining.length - 1)]?.path || ''
+      setActive(nextActivePath)
       setEditorNotice('')
+      if (!nextActivePath) {
+        setSelectedTreePath((prev) => (prev && closedPaths.has(prev) ? null : prev))
+      }
     }
     setDirty((previous) => Object.fromEntries(Object.entries(previous).filter(([file]) => !closedPaths.has(file))))
   }
@@ -2424,6 +2613,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
 
   const activateProject = async (targetRoot, { openPath = '', overrideList = null } = {}) => {
     if (!targetRoot) return
+    await flushAutoSave(null)
     if (targetRoot === workspaceRef.current?.root && !overrideList) {
       if (openPath) await openFile(openPath)
       return
@@ -2493,9 +2683,10 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     setDirty(target.dirty || {})
     setLaunchTarget(target.launchTarget || '')
     setLaunchCatalog(target.launchCatalog || { applications: [], jdks: [] })
+    setLaunchCatalogError('')
     setHits([])
     setSearch('')
-    setSelectedTreePath(openPath || '')
+    setSelectedTreePath(openPath || null)
     setPendingDelete(null)
     setTransferDialog(null)
     setEditorNotice('')
@@ -2796,6 +2987,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       const res = await window.electronAPI.chooseFolder({ title: 'Choose Location for New Project', defaultPath: newProjectForm?.parent || undefined })
       const picked = !res?.canceled && res?.filePaths?.[0]
       if (picked) setNewProjectForm((form) => form && { ...form, parent: picked, error: '' })
+      requestAnimationFrame(() => newProjectNameInputRef.current?.focus())
     } catch {}
   }
 
@@ -2813,6 +3005,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     }
     const sep = form.parent.includes('\\') ? '\\' : '/'
     setNewProjectForm((current) => current && { ...current, parent: current.parent.trim().replace(/[\\/]+$/, '') + sep + folder, error: '' })
+    requestAnimationFrame(() => newProjectNameInputRef.current?.focus())
   }
 
   const submitNewProject = async () => {
@@ -2836,6 +3029,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           ? 'The workspace server is out of date. Restart Arther Studio and try again.'
           : data.error || 'Could not create the project.'
         setNewProjectForm((current) => current && { ...current, busy: false, error: message })
+        requestAnimationFrame(() => newProjectNameInputRef.current?.focus())
         return
       }
       setNewProjectForm(null)
@@ -2851,6 +3045,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       }
     } catch {
       setNewProjectForm((current) => current && { ...current, busy: false, error: 'The workspace server could not create the project.' })
+      requestAnimationFrame(() => newProjectNameInputRef.current?.focus())
     } finally {
       setOpeningFolder(false)
     }
@@ -2977,28 +3172,47 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     prevActiveForLaunchRef.current = ''
     prevActiveMainPathRef.current = ''
     setFileClipboard(null)
-    setSelectedTreePath('')
+    setSelectedTreePath(null)
     setTransferDialog(null)
   }, [workspace.root])
 
   useEffect(() => {
     if (!workspace.root || webDirHandle || virtualFiles || !tree) return
     const controller = new AbortController()
-    fetch('/api/maven/applications?project=' + encodeURIComponent(workspace.root), { signal: controller.signal, cache: 'no-store' })
-      .then(async (response) => {
-        const data = await response.json()
-        if (!response.ok) throw new Error(data.error || 'Could not load Java main classes.')
-        return data
-      })
-      .then((data) => { if (data && !controller.signal.aborted) setLaunchCatalog(data) })
-      .then(() => { if (!controller.signal.aborted) setLaunchCatalogError('') })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setLaunchCatalog({ applications: [], jdks: [] })
-          setLaunchCatalogError(error instanceof SyntaxError ? 'Java discovery API unavailable. Restart Aether.' : error.message)
-        }
-      })
-    return () => controller.abort()
+    let retryTimer = null
+    let attempt = 0
+    const retryDelays = [1000, 2500, 5000]
+
+    const fetchApplications = () => {
+      fetch('/api/maven/applications?project=' + encodeURIComponent(workspace.root), { signal: controller.signal, cache: 'no-store' })
+        .then(async (response) => {
+          const data = await response.json()
+          if (!response.ok) throw new Error(data.error || 'Could not load Java main classes.')
+          return data
+        })
+        .then((data) => {
+          if (data && !controller.signal.aborted) {
+            setLaunchCatalog(data)
+            setLaunchCatalogError('')
+          }
+        })
+        .catch((error) => {
+          if (controller.signal.aborted) return
+          if (attempt < retryDelays.length) {
+            const delay = retryDelays[attempt++]
+            retryTimer = setTimeout(fetchApplications, delay)
+            return
+          }
+          setLaunchCatalog((prev) => (prev?.applications?.length ? prev : { applications: [], jdks: [] }))
+          setLaunchCatalogError(error instanceof SyntaxError ? 'Java discovery API unavailable. Restart Arther.' : error.message)
+        })
+    }
+
+    fetchApplications()
+    return () => {
+      controller.abort()
+      if (retryTimer) clearTimeout(retryTimer)
+    }
   }, [workspace.root, webDirHandle, virtualFiles, tree])
 
   useEffect(() => {
@@ -3117,7 +3331,28 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     setImportNotice(changed > 0 ? `${label}: updated ${changed} Java file(s).` : `${label}: all ${targets.length} file(s) already clean.`)
   }, [collectJavaPathsUnderNode, sendEditorCommand, workspace.root, webDirHandle, virtualFiles])
 
-  const activeMain = launchCatalog.applications.find((item) => item.path === active)
+  const inferredTabApplications = useMemo(() => {
+    const out = []
+    for (const tab of tabs) {
+      if (!tab?.path?.endsWith('.java') || typeof tab.content !== 'string') continue
+      if (!/\b(?:public\s+)?static\s+void\s+main\s*\(/.test(tab.content)) continue
+      const pkg = /^\s*package\s+([A-Za-z_$][\w$.]*)\s*;/m.exec(tab.content)?.[1] || ''
+      const typeName = detectPublicJavaTypeName(tab.content) || tab.path.split('/').pop().slice(0, -5)
+      if (!typeName) continue
+      out.push({ path: tab.path, className: pkg ? `${pkg}.${typeName}` : typeName })
+    }
+    return out
+  }, [tabs])
+
+  const effectiveApplications = useMemo(() => {
+    const serverApps = Array.isArray(launchCatalog.applications) ? launchCatalog.applications : []
+    if (!inferredTabApplications.length) return serverApps
+    const existingPaths = new Set(serverApps.map((item) => item.path))
+    const extras = inferredTabApplications.filter((item) => !existingPaths.has(item.path))
+    return extras.length ? [...serverApps, ...extras] : serverApps
+  }, [launchCatalog.applications, inferredTabApplications])
+
+  const activeMain = effectiveApplications.find((item) => item.path === active)
   useEffect(() => {
     const activeMainPath = activeMain?.path || ''
     const activeChanged = prevActiveForLaunchRef.current !== active
@@ -3129,9 +3364,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     }
   }, [active, activeMain])
 
-  const selectedLaunch = launchCatalog.applications.find(({ path }) => path === launchTarget)
+  const selectedLaunch = effectiveApplications.find(({ path }) => path === launchTarget)
     || activeMain
-    || launchCatalog.applications[0]
+    || effectiveApplications[0]
 
   const showRun = () => {
     if (webPulse) {
@@ -3248,6 +3483,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       showRun()
       return
     }
+    await flushAutoSave(null)
     if (current?.path === target.path && isDirty(current) && !(await saveFile())) return
     setTerminalOpen(false)
     setVcsOpen(false)
@@ -3665,6 +3901,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   const revealFile = (path) => {
     if (!path) return
     setSearch('')
+    setSelectedTreePath(path)
     setLeftOpen(true)
     if (window.innerWidth <= 860) setPane('files')
     const parts = path.split('/')
@@ -3785,21 +4022,32 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     ['Markdown Scratch File', () => createNewFile()]
   ]
 
+  const resolveSelectedDirectory = useCallback(() => {
+    if (!tree) return ''
+    if (selectedTreePath !== null && selectedTreePath !== undefined) {
+      const selectedNode = findTreeNodeByPath(tree, selectedTreePath)
+      if (selectedNode) return selectedNode.type === 'dir' ? selectedNode.path : parentFolder(selectedNode.path)
+      return selectedTreePath
+    }
+    return active ? parentFolder(active) : ''
+  }, [tree, selectedTreePath, active])
+
   useEffect(() => {
     if (!window.electronAPI?.onMenuAction) return
     const cleanup = window.electronAPI.onMenuAction((action) => {
+      const targetDir = resolveSelectedDirectory()
       if (action === 'new-file') {
-        if (canCreateInProject) createProjectItem('File', '')
+        if (canCreateInProject) createProjectItem('File', targetDir)
         else createNewFile()
       } else if (action === 'new-java') {
         if (canCreateInProject) {
-          createProjectItem('Java Class', '', '.java', (name, folder) => {
+          createProjectItem('Java Class', targetDir, '.java', (name, folder) => {
             const pkg = /(?:^|\/)src\/(?:main|test)\/java\/(.+)$/.exec(folder)?.[1]?.replaceAll('/', '.')
             return (pkg ? `package ${pkg};\n\n` : '') + `public class ${name.slice(0, -5)} {\n}\n`
           })
         } else createNewProjectRef.current()
       } else if (action === 'new-directory') {
-        if (canCreateInProject) createProjectItem('Directory', '')
+        if (canCreateInProject) createProjectItem('Directory', targetDir)
         else createNewProjectRef.current()
       } else if (action === 'new-project') {
         createNewProjectRef.current()
@@ -3818,7 +4066,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       }
     })
     return cleanup
-  }, [current, saveFile, canCreateInProject, active, launchCatalog, executeApplication])
+  }, [current, saveFile, canCreateInProject, active, launchCatalog, executeApplication, resolveSelectedDirectory])
 
   // Multi-platform desktop & web window controls (macOS left traffic lights vs Windows right buttons)
   const isElectron = Boolean(window.electronAPI?.isElectron)
@@ -3859,6 +4107,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   }
   const openProjectMenu = (event, node) => {
     event.preventDefault()
+    if (node && node.path !== undefined) {
+      setSelectedTreePath(node.path)
+    }
     setMenuOpen(false)
     setActiveMenu(null)
     setNewMenuOpen(false)
@@ -3960,7 +4211,13 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   }
   useEffect(() => {
     if (pendingDelete && !deleteDialog.current?.open) deleteDialog.current?.showModal()
-    if (newProjectForm && !newProjectDialog.current?.open) newProjectDialog.current?.showModal()
+    if (newProjectForm && !newProjectDialog.current?.open) {
+      newProjectDialog.current?.showModal()
+      requestAnimationFrame(() => {
+        newProjectNameInputRef.current?.focus()
+        newProjectNameInputRef.current?.select()
+      })
+    }
     if (transferDialog && !transferDialogRef.current?.open) transferDialogRef.current?.showModal()
   }, [pendingDelete, newProjectForm, transferDialog])
   const deleteProjectFile = async ({ path, type = 'file', workspace: openedWorkspace }) => {
@@ -4511,9 +4768,12 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   const menus = {
     File: [
       ['New Project…', createNewProject],
-      ['New File…', canCreateInProject ? () => createProjectItem('File', '') : () => createNewFile()],
-      ['New Java Class…', canCreateInProject ? () => createProjectItem('Java Class', '', '.java', (name) => `public class ${name.slice(0, -5)} {\n}\n`) : createNewProject],
-      ['New Directory…', canCreateInProject ? () => createProjectItem('Directory', '') : createNewProject],
+      ['New File…', canCreateInProject ? () => createProjectItem('File', resolveSelectedDirectory()) : () => createNewFile()],
+      ['New Java Class…', canCreateInProject ? () => createProjectItem('Java Class', resolveSelectedDirectory(), '.java', (name, folder) => {
+        const pkg = /(?:^|\/)src\/(?:main|test)\/java\/(.+)$/.exec(folder)?.[1]?.replaceAll('/', '.')
+        return (pkg ? `package ${pkg};\n\n` : '') + `public class ${name.slice(0, -5)} {\n}\n`
+      }) : createNewProject],
+      ['New Directory…', canCreateInProject ? () => createProjectItem('Directory', resolveSelectedDirectory()) : createNewProject],
       ['Open Project…', openFolderPicker],
       ['Browse Server Workspace…', openFolderPicker],
       ['Save', current ? saveFile : null],
@@ -4574,7 +4834,16 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     >
       {newProjectForm && createPortal(
         <dialog ref={newProjectDialog} className="pop new-project-dialog bento-noir-dialog" aria-labelledby="new-project-title"
-          onCancel={(event) => { event.preventDefault(); if (!newProjectForm.busy) setNewProjectForm(null) }}>
+          onCancel={(event) => { event.preventDefault(); if (!newProjectForm.busy) setNewProjectForm(null) }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent?.isComposing) return
+            if ((event.key === 'Enter' || event.code === 'NumpadEnter') && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+              if (event.target?.closest?.('.bento-btn-ghost, .bento-close, .bento-icon-btn')) return
+              event.preventDefault()
+              event.stopPropagation()
+              void submitNewProject()
+            }
+          }}>
           <form onSubmit={(event) => { event.preventDefault(); void submitNewProject() }}>
             <header className="pop-head bento-head">
               <span className="bento-emblem" aria-hidden="true">AR</span>
@@ -4609,7 +4878,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                     <span className="pop-label">Name</span>
                     <span className="pop-input bento-input">
                       <PopIcon name="tag" size={14} />
-                      <input autoFocus value={newProjectForm.name} disabled={newProjectForm.busy} spellCheck={false} placeholder="MyJavaApp"
+                      <input ref={newProjectNameInputRef} autoFocus value={newProjectForm.name} disabled={newProjectForm.busy} spellCheck={false} placeholder="MyJavaApp"
                         onChange={(event) => setNewProjectForm({ ...newProjectForm, name: event.target.value, error: '' })} />
                     </span>
                   </label>
@@ -4904,7 +5173,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       <header
         ref={topbarRef}
         onClickCapture={(event) => {
-          if (pulseMode && baseViewEnabled && !event.target.closest('.modes, .window-controls-win, .window-controls-mac')) selectPulseView(null)
+          if (pulseMode && baseViewEnabled && !event.target.closest('.modes, .window-controls-win, .window-controls-mac, .toolbar-popover, .picker-wrap, .workbench-menu, .tokens-btn, .history-btn, .app-btn, .user-pill')) selectPulseView(null)
         }}
         className={`topbar ${isMac ? 'platform-mac' : 'platform-win'} ${isElectron ? 'is-electron' : 'is-web'}`}
         onDoubleClick={(e) => {
@@ -4956,6 +5225,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             <span>AI Studio</span>
           </div>
         </div>
+        <div className="topbar-frost-dock">
         <nav className="workbench-menu" aria-label="IDE menu">
         <button type="button" className="workbench-menu-toggle" aria-label="Menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(!menuOpen); setActiveMenu(null); setNewMenuOpen(false) }}><PopIcon name="menu" size={16} /></button>
           {menuOpen && <div className="workbench-menu-bar">{Object.entries(menus).map(([name, items]) => (
@@ -4972,7 +5242,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             </div>
           ))}</div>}
         </nav>
-        <details className="toolbar-popover project-switcher">
+        <details className="toolbar-popover project-switcher" onToggle={syncTopbarPopoverState}>
           <summary title={workspace.root || 'Switch project'}>
             <span>{workspace.name || 'Open Project'}</span>
             {openProjects.length > 1 && <span className="project-count-pill">{openProjects.length}</span>}
@@ -5036,6 +5306,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             onOpenGitLog={() => { setVcsOpen(true); setMavenOpen(false) }}
           />
         )}
+        </div>
         <div className="modes" role="group" aria-label="Workspace views">
           {enabledViews.ide && <button aria-pressed={!pulseMode && mode === 'editor'} className={!pulseMode && mode === 'editor' ? 'on' : ''} onClick={() => { selectPulseView(null); switchMode('editor') }}>IDE</button>}
           {enabledViews.agent && <button aria-pressed={!pulseMode && mode === 'agent'} className={!pulseMode && mode === 'agent' ? 'on' : ''} onClick={() => { selectPulseView(null); switchMode('agent') }}>Agent</button>}
@@ -5048,7 +5319,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         </div>
         <div className="top-actions">
           {mode !== 'chat' && <><button className="ghost maven-toggle" aria-pressed={mavenOpen} onClick={toggleMaven}>Maven</button><div className="launch-selector">
-            <select aria-label="Run configuration" title={webPulse ? 'Java Run and Debug require the Ather Studio desktop app.' : launchCatalogError || (webDirHandle || virtualFiles ? 'Use Open Project with the absolute folder path to enable Java Run and Debug.' : selectedLaunch?.className)} value={selectedLaunch?.path || ''} onChange={(event) => {
+            <select aria-label="Run configuration" title={webPulse ? 'Java Run and Debug require the Arther Studio desktop app.' : (selectedLaunch?.className || launchCatalogError || (webDirHandle || virtualFiles ? 'Use Open Project with the absolute folder path to enable Java Run and Debug.' : undefined))} value={selectedLaunch?.path || ''} onChange={(event) => {
               if (event.target.value === ':configure') showRun()
               else setLaunchTarget(event.target.value)
             }}>
@@ -5062,7 +5333,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                 </button>
               )}
               {!selectedLaunch && <option value="">{webDirHandle || virtualFiles ? 'Open workspace to run Java' : launchCatalogError ? 'Java discovery unavailable' : 'No main class found'}</option>}
-              {launchCatalog.applications.map((item) => <option key={item.path} value={item.path}>{item.className.split('.').at(-1)}</option>)}
+              {effectiveApplications.map((item) => <option key={item.path} value={item.path}>{item.className.split('.').at(-1)}</option>)}
               <option value=":configure">Edit Configurations…</option>
             </select>
             <button className="ghost run-toggle" onClick={() => executeApplication(false)} aria-label="Run application" title={`Run${kbHint('runApp')}`}>
@@ -5095,6 +5366,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               <kbd className="command-trigger-kbd" aria-hidden="true">⇧⇧</kbd>
             </button>
           )}
+          <div className="topbar-icon-dock">
           <div className="picker-wrap">
             <button
               className="model-btn workbench-icon-button"
@@ -5191,12 +5463,12 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             <span>{userName ? `Hi, ${userName}` : 'Set Name'}</span>
           </button>
           <button className="ghost tokens-btn workbench-icon-button" aria-label="Tokens" title="Tokens" onClick={() => setVaultOpen(true)}><WorkbenchIcon name="token" /></button>
-          <details className="toolbar-popover settings-overflow">
+          <details className="toolbar-popover settings-overflow" onToggle={syncTopbarPopoverState}>
             <summary aria-label="IDE settings menu" title="Settings"><PopIcon name="settings" size={16} /></summary>
             <div>
-              <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setSettingsOpen(true) }}>Settings…</button>
-              <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; toggleProject() }}>Toggle Project Panel</button>
-              <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; toggleMaven() }}>Toggle Maven Panel</button>
+              <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setTopbarPopoverOpen(false); setSettingsOpen(true) }}>Settings…</button>
+              <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setTopbarPopoverOpen(false); if (pulseMode && baseViewEnabled) selectPulseView(null); toggleProject() }}>Toggle Project Panel</button>
+              <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; setTopbarPopoverOpen(false); if (pulseMode && baseViewEnabled) selectPulseView(null); toggleMaven() }}>Toggle Maven Panel</button>
             </div>
           </details>
           <button
@@ -5207,6 +5479,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           >
             <span className="history-btn-icon" aria-hidden="true"><PopIcon name="history" size={16} /></span>
           </button>
+          </div>
           <button className="ghost app-btn" onClick={() => setAppModalOpen(true)} title="Use as app on Windows, Mac & Phone">
             <span className="app-dot" />
             {installed ? 'App Active' : 'Get App'}
@@ -5432,7 +5705,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                   <button className="ghost tiny" onClick={openFolderPicker} aria-label="Add project to window" title="Open / Add Project to Window"><PopIcon name="folderPlus" size={15} /></button>
                   <button className="ghost tiny" onClick={(event) => {
                     const anchor = event.currentTarget.getBoundingClientRect()
-                    openProjectMenu({ clientX: anchor.left, clientY: anchor.bottom, preventDefault() {} }, tree)
+                    const targetDir = resolveSelectedDirectory()
+                    const targetNode = findTreeNodeByPath(tree, targetDir) || tree
+                    openProjectMenu({ clientX: anchor.left, clientY: anchor.bottom, preventDefault() {} }, targetNode)
                     setNewMenuOpen(true)
                   }} disabled={!tree} aria-label="New project item" title="New project item"><PopIcon name="plus" size={15} /></button>
                   <button className="ghost tiny" onClick={revealCurrentFile} disabled={!active} aria-label="Reveal Open File" title="Reveal Open File"><PopIcon name="target" size={15} /></button>
@@ -5566,7 +5841,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               onKeyDown={(event) => {
                 if (!canCreateInProject || !tree) return
                 if (event.target?.closest?.('input, textarea, select')) return
-                const targetPath = selectedTreePath || active || ''
+                const targetPath = (selectedTreePath !== null && selectedTreePath !== undefined) ? selectedTreePath : (active || '')
                 const node = findTreeNodeByPath(tree, targetPath) || tree
                 const mod = event.ctrlKey || event.metaKey
                 const key = event.key.toLowerCase()
@@ -5621,15 +5896,20 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       <div className="project-section-head">
                         <button
                           type="button"
-                          className="project-section-toggle"
+                          className={`project-section-toggle ${isActiveProj && selectedTreePath === '' ? 'on tree-item-selected' : ''}`}
                           title={proj.root}
                           aria-expanded={isExpanded}
                           onClick={() => {
-                            if (isActiveProj) toggleDir('')
-                            else void activateProject(proj.root)
+                            if (isActiveProj) {
+                              setSelectedTreePath('')
+                              toggleDir('')
+                            } else {
+                              void activateProject(proj.root)
+                            }
                           }}
                           onContextMenu={(event) => {
                             if (!isActiveProj) void activateProject(proj.root)
+                            setSelectedTreePath('')
                             if (projTree) openProjectMenu(event, projTree)
                           }}
                         >
@@ -5682,7 +5962,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                                 compactPackages={compactPackages}
                                 foldersFirst={foldersFirst}
                                 fileErrors={isActiveProj ? fileErrors : undefined}
-                                selectedTreePath={isActiveProj ? selectedTreePath : ''}
+                                selectedTreePath={isActiveProj ? selectedTreePath : null}
                                 onSelectTreePath={setSelectedTreePath}
                                 cutPath={isActiveProj && fileClipboard?.mode === 'cut' ? fileClipboard.path : ''}
                                 dragOverPath={isActiveProj ? dragOverTreePath : null}
@@ -6411,7 +6691,11 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                           className="editor-tab-close"
                           title={`Close${kbHint('closeTab')}. Alt+click to close other tabs.`}
                           aria-label={`Close ${tab.path}. Alt+click to close other tabs.`}
-                          onClick={(event) => closeEditorTabs(tab.path, event.altKey)}
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            void closeEditorTabs(tab.path, event.altKey)
+                          }}
                         >×</button>
                       </div>
                     )
@@ -6486,7 +6770,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                     <div className="editor-split-wrap">
                       <CodeEditor
                         jump={editorJump}
-                        applications={launchCatalog.applications}
+                        applications={effectiveApplications}
                         onNavigate={handleNavigateSymbol}
                         onFindUsages={handleFindUsages}
                         onRecordHistory={pushNavLocation}
@@ -6562,7 +6846,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       breakpointLines={projectBreakpoints[current.path]}
                       onToggleBreakpoint={toggleBreakpoint}
                       jump={editorJump}
-                      applications={launchCatalog.applications}
+                      applications={effectiveApplications}
                       onNavigate={handleNavigateSymbol}
                       onFindUsages={handleFindUsages}
                       onRecordHistory={pushNavLocation}
@@ -7225,7 +7509,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         key={workspace.root || ''}
         project={webDirHandle || virtualFiles ? null : workspace.root}
         tree={tree}
-        applications={launchCatalog.applications}
+        applications={effectiveApplications}
         jdks={launchCatalog.jdks}
         breakpointsByFile={projectBreakpoints}
         selectedApplication={selectedLaunch?.path}
@@ -7564,7 +7848,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           tabs={tabs}
           workspace={workspace}
           openProjects={openProjects}
-          applications={launchCatalog.applications}
+          applications={effectiveApplications}
           onRunApplication={(app) => void executeApplication(false, app)}
           onOpen={(filePath, projectRoot) => {
             if (projectRoot && projectRoot !== workspace.root) {

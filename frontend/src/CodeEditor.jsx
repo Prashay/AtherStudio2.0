@@ -112,6 +112,7 @@ export default function CodeEditor({
   const [navHighlightLine, setNavHighlightLine] = useState(null)
   const [scrollTopPx, setScrollTopPx] = useState(0)
   const [paramInfoOpen, setParamInfoOpen] = useState(false)
+  const [paramInfoDismissedKey, setParamInfoDismissedKey] = useState('')
   const [paramInfoAnchor, setParamInfoAnchor] = useState(null)
   const [quickDocData, setQuickDocData] = useState(null)
   const [quickDocAnchor, setQuickDocAnchor] = useState(null)
@@ -278,7 +279,16 @@ export default function CodeEditor({
     }
   }, [rawLines, value, activeFolds, foldMap, isJava])
 
-  const highlighted = useMemo(() => codeHighlight(path, displayedValue.replace(/\r\n?/g, '\n')), [path, displayedValue])
+  const rawHighlighted = useMemo(() => codeHighlight(path, value.replace(/\r\n?/g, '\n')), [path, value])
+  const highlighted = useMemo(() => {
+    if (!rawHighlighted) return null
+    if (!activeFolds || activeFolds.size === 0) return rawHighlighted
+    return visibleLines.map((lineData) => (
+      lineData.isFolded
+        ? (codeHighlight(path, lineData.text)?.[0] || [{ text: lineData.text, kind: 'plain' }])
+        : (rawHighlighted[lineData.realLine - 1] || [])
+    ))
+  }, [rawHighlighted, activeFolds, visibleLines, path])
   const result = validation?.path === path && validation.source === value ? validation : null
   const diagnostics = result?.diagnostics || []
   const problemCount = diagnostics.length
@@ -1036,7 +1046,8 @@ export default function CodeEditor({
   }, [importLine, importSuggestions, value])
 
   const snippet = useMemo(() => isJava && importLine?.path === path
-    ? javaSnippet(value, importLine.line, importLine.column) || javaMethodCompletion(path, value, importLine.line, importLine.column) : null, [isJava, importLine, path, value])
+    ? javaSnippet(value, importLine.line, importLine.column) || (!autocomplete ? javaMethodCompletion(path, value, importLine.line, importLine.column) : null)
+    : null, [autocomplete, isJava, importLine, path, value])
   const classFixForLine = useCallback((line) => {
     if (!isJava) return null
     const diagnostic = result?.diagnostics?.find((item) => item.line === line &&
@@ -1066,17 +1077,30 @@ export default function CodeEditor({
     })
   }, [autocomplete, isJava, completionDismissed, completionExplicit, sourceAction, importLine, path, value, projectClasses])
 
-  const paramInfo = useMemo(() => {
-    if (!paramInfoOpen || !isJava || importLine?.path !== path) return null
+  const detectedParamInfo = useMemo(() => {
+    if ((!autocomplete && !paramInfoOpen) || !isJava || importLine?.path !== path) return null
     return getJavaParameterInfo(path, value, importLine.line, importLine.column, { projectClasses })
-  }, [paramInfoOpen, isJava, importLine, path, value, projectClasses])
+  }, [autocomplete, paramInfoOpen, isJava, importLine, path, value, projectClasses])
+
+  const paramInfoCallKey = detectedParamInfo
+    ? `${detectedParamInfo.line}:${detectedParamInfo.offset}:${detectedParamInfo.methodName}`
+    : ''
+
+  const hasInlineQuickFixOrImport = Boolean(!completionResult && (sourceAction || currentImport))
+
+  const paramInfo = (detectedParamInfo && (paramInfoOpen || (autocomplete && !hasInlineQuickFixOrImport && paramInfoCallKey !== paramInfoDismissedKey)))
+    ? detectedParamInfo
+    : null
 
   useEffect(() => {
-    if (paramInfoOpen && !paramInfo) {
+    if (paramInfoDismissedKey && paramInfoCallKey !== paramInfoDismissedKey) {
+      setParamInfoDismissedKey('')
+    }
+    if (paramInfoOpen && !detectedParamInfo) {
       setParamInfoOpen(false)
       setParamInfoAnchor(null)
     }
-  }, [paramInfoOpen, paramInfo])
+  }, [paramInfoOpen, detectedParamInfo, paramInfoCallKey, paramInfoDismissedKey])
   useEffect(() => {
     setCompletionIndex(0)
   }, [completionResult])
@@ -1169,10 +1193,22 @@ export default function CodeEditor({
   const applySourceAction = (action) => {
     if (!action) return
     setCompletionExplicit(false)
-    setCompletionDismissed(false)
+    setCompletionDismissed(true)
+    setParamInfoDismissedKey('')
     replaceEditorSource(action.source)
     setImportLine(null)
-    requestAnimationFrame(() => jumpToOffset(action.source.slice(0, action.caret).replace(/\r\n/g, '\n').length))
+    const targetOffset = action.source.slice(0, action.caret).replace(/\r\n/g, '\n').length
+    requestAnimationFrame(() => {
+      jumpToOffset(targetOffset)
+      if (isJava) {
+        const normalized = action.source.replace(/\r\n/g, '\n')
+        const prefix = normalized.slice(0, targetOffset)
+        const nextLine = prefix.split('\n').length
+        const nextCol = targetOffset - prefix.lastIndexOf('\n') - 1
+        skipCompletionReset.current = true
+        setImportLine({ path, line: nextLine, column: Math.max(0, nextCol) })
+      }
+    })
   }
 
   const applyImport = (qualified) => {
@@ -1907,6 +1943,7 @@ export default function CodeEditor({
       setImportLine({ path, line, column })
       const info = getJavaParameterInfo(path, value, line, column, { projectClasses })
       if (info) {
+        setParamInfoDismissedKey('')
         setParamInfoOpen(true)
       } else {
         setFormatStatus({ message: 'No parameter info at caret' })
@@ -2204,52 +2241,64 @@ export default function CodeEditor({
         </div>
       )}
       {inlineAction && importAnchor && (
-        completionResult && !sourceAction ? (
+        completionResult && !sourceAction ? (() => {
+          const activeIdx = Math.min(completionIndex, completionResult.items.length - 1)
+          const activeItem = completionResult.items[activeIdx] || completionResult.items[0]
+          const q = completionResult.prefix || ''
+          return (
           <div
             ref={completionPopupRef}
-            className={`java-import-popup java-completion-popup${importAnchor.above ? ' above' : ''}`}
+            className={`java-import-popup java-completion-popup split-doc${importAnchor.above ? ' above' : ''}`}
             style={{ left: importAnchor.left, top: importAnchor.top }}
             role="listbox"
             aria-label="Java symbol suggestions"
           >
-            {completionResult.items.map((item, idx) => {
-              const activeIdx = Math.min(completionIndex, completionResult.items.length - 1)
-              const isActive = idx === activeIdx
-              const labelText = item.displayText || item.insertText
-              const q = completionResult.prefix || ''
-              const matchPos = q ? labelText.toLowerCase().indexOf(q.toLowerCase()) : -1
-              return (
-                <button
-                  key={`${item.kind}:${item.name}:${item.detail || ''}:${idx}`}
-                  type="button"
-                  role="option"
-                  aria-selected={isActive}
-                  className={`ghost java-completion-item${isActive ? ' active' : ''}`}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setCompletionIndex(idx)}
-                  onClick={() => applySourceAction(item)}
-                >
-                  <span className={`java-completion-badge kind-${item.kind}`}>{item.badge}</span>
-                  <span className="java-completion-name">
-                    {matchPos >= 0 ? (
-                      <>
-                        {labelText.slice(0, matchPos)}
-                        <mark>{labelText.slice(matchPos, matchPos + q.length)}</mark>
-                        {labelText.slice(matchPos + q.length)}
-                      </>
-                    ) : labelText}
-                  </span>
-                  <code className="java-completion-type">{item.type}</code>
-                </button>
-              )
-            })}
-            <div className="java-completion-hint">
-              <span><kbd>Tab</kbd> / <kbd>Enter</kbd> insert</span>
-              <span><kbd>↑</kbd><kbd>↓</kbd> select</span>
-              <span><kbd>Esc</kbd> close</span>
+            <div className="java-completion-list">
+              {completionResult.items.map((item, idx) => {
+                const isActive = idx === activeIdx
+                const labelText = item.displayText || item.insertText
+                const matchPos = q ? labelText.toLowerCase().indexOf(q.toLowerCase()) : -1
+                return (
+                  <button
+                    key={`${item.kind}:${item.name}:${item.detail || ''}:${idx}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    className={`java-completion-item${isActive ? ' active' : ''}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setCompletionIndex(idx)}
+                    onClick={() => applySourceAction(item)}
+                  >
+                    <span className={`java-completion-badge kind-${item.kind}`}>{item.badge}</span>
+                    <span className="java-completion-name">
+                      {matchPos >= 0 ? (
+                        <>
+                          {labelText.slice(0, matchPos)}
+                          <mark>{labelText.slice(matchPos, matchPos + q.length)}</mark>
+                          {labelText.slice(matchPos + q.length)}
+                        </>
+                      ) : labelText}
+                    </span>
+                    <code className="java-completion-type">{item.type}</code>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="java-completion-doc-strip">
+              {activeItem?.declLine ? (
+                <span>Defined at <strong>line {activeItem.declLine}</strong>: <code>{activeItem.declText || activeItem.detail}</code></span>
+              ) : activeItem?.inferredFromLine ? (
+                <span>Inferred from call on <strong>line {activeItem.inferredFromLine}</strong>: <code>{activeItem.inferredCallArgs || activeItem.detail}</code></span>
+              ) : (
+                <span className="java-completion-shortcuts">
+                  <span>{activeItem?.detail ? <code>{activeItem.detail}</code> : null}</span>
+                  <span><kbd>Tab</kbd>/<kbd>Enter</kbd> · <kbd>Esc</kbd></span>
+                </span>
+              )}
             </div>
           </div>
-        ) : (
+          )
+        })() : (
           <div className={`java-import-popup${importAnchor.above ? ' above' : ''}`}
             style={{ left: importAnchor.left, top: importAnchor.top }} role="group" aria-label={snippet ? "Expand Java snippet" : classFix ? "Fix Java class name" : methodFix ? "Fix Java method name" : "Add Java import"}>
             <button type="button" className="ghost" onMouseDown={(event) => event.preventDefault()}
@@ -2377,6 +2426,7 @@ export default function CodeEditor({
         >
           {paramInfo.signatures.slice(0, 4).map((sig, sIdx) => (
             <div key={sIdx} className="java-param-sig">
+              {paramInfo.isDeclarationHint && sIdx === 0 && <span className="java-param-sig-tag">Signature: </span>}
               <span className="java-param-ret">{sig.returnType ? `${sig.returnType} ` : ''}</span>
               <span className="java-param-fn">{paramInfo.methodName}(</span>
               {sig.params.length === 0 ? (
@@ -2557,9 +2607,15 @@ export default function CodeEditor({
                     className={`gutter-fold-btn ${isFolded ? 'folded' : 'expanded'}`}
                     aria-label={isFolded ? `Expand ${foldInfo.name}` : `Minimize ${foldInfo.name}`}
                     title={isFolded ? `Expand ${foldInfo.name} (Lines ${foldInfo.startLine}-${foldInfo.endLine})` : `Minimize ${foldInfo.name} (Lines ${foldInfo.startLine}-${foldInfo.endLine})`}
-                    onClick={(e) => {
+                    onMouseDown={(e) => {
+                      if (e.button !== 0) return
+                      e.preventDefault()
                       e.stopPropagation()
                       toggleFold(realLine)
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (e.detail === 0) toggleFold(realLine)
                     }}
                   >
                     {isFolded ? '▸' : '▾'}
@@ -2595,7 +2651,7 @@ export default function CodeEditor({
                 const hasLineWarn = !hasLineError && lineDiags.some((d) => d.severity === 'warning')
                 return (
                   <span
-                    key={line}
+                    key={realLine ?? line}
                     data-source-line={lineData?.isFolded ? undefined : realLine}
                     className={`java-source-line ${activeCaretLine === realLine ? 'java-active-line' : ''} ${breakpoints.has(realLine) ? 'java-breakpoint-line' : ''} ${debugLine === realLine ? 'java-execution-line' : ''} ${hasLineError ? 'java-error-line' : hasLineWarn ? 'java-warning-line' : ''} ${navHighlightLine === realLine ? 'java-nav-jump-highlight' : ''}`}
                   >
@@ -2721,11 +2777,14 @@ export default function CodeEditor({
                 }
               }
 
-              if (event.key === 'Escape' && (generateModal || quickDocData || paramInfoOpen)) {
+              if (event.key === 'Escape' && (generateModal || quickDocData || (paramInfo && !(completionResult?.items?.length && !sourceAction)))) {
                 event.preventDefault()
                 if (generateModal) setGenerateModal(null)
                 else if (quickDocData) setQuickDocData(null)
-                else setParamInfoOpen(false)
+                else {
+                  setParamInfoOpen(false)
+                  if (paramInfoCallKey) setParamInfoDismissedKey(paramInfoCallKey)
+                }
                 return
               }
               if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'Insert') {
@@ -2771,7 +2830,7 @@ export default function CodeEditor({
                   setCompletionIndex((prev) => (prev - 1 + count) % count)
                   return
                 }
-                if ((event.key === 'Tab' || event.key === 'Enter') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                if ((event.key === 'Tab' || (!completionResult.hintOnly && event.key === 'Enter')) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
                   event.preventDefault()
                   const picked = completionResult.items[Math.min(completionIndex, count - 1)]
                   applySourceAction(picked)

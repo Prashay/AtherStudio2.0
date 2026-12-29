@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS = {
   editorWordWrap: true,
   editorLineNumbers: true,
   editorAutocomplete: true,
+  editorAutoSave: true,
   mdDefaultMode: 'reader', // 'reader' | 'split' | 'edit'
   enabledViews: { ide: true, agent: true, studio: true, dashboard: true },
   keymap: { preset: 'intellij', overrides: {} },
@@ -129,6 +130,7 @@ export function SettingsModal({
     }
   }, [settings, isOpen])
 
+  const backdropMouseDownRef = React.useRef(false)
   if (!isOpen) return null
 
   const update = (key, val) => {
@@ -196,7 +198,14 @@ export function SettingsModal({
   }
 
   return (
-    <div className="modal-back settings-back" onClick={onClose}>
+    <div
+      className="modal-back settings-back"
+      onMouseDown={(e) => { backdropMouseDownRef.current = e.target === e.currentTarget }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && backdropMouseDownRef.current) onClose()
+        backdropMouseDownRef.current = false
+      }}
+    >
       <div className="settings-panel-card" onClick={(e) => e.stopPropagation()}>
         {/* Settings Header */}
         <div className="settings-head">
@@ -598,6 +607,18 @@ export function SettingsModal({
                     <span>Enable Autocomplete</span>
                   </label>
                   <p className="field-desc">Suggest declared variables, parameters, fields, and methods as you type (or with Ctrl+Space).</p>
+                </div>
+
+                <div className="settings-field">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={localSettings.editorAutoSave !== false}
+                      onChange={(e) => update('editorAutoSave', e.target.checked)}
+                    />
+                    <span>Auto Save After Every Line &amp; Edit</span>
+                  </label>
+                  <p className="field-desc">Automatically writes file changes to disk on every new line, pause while typing, and tab or window switch.</p>
                 </div>
               </div>
             )}

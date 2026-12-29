@@ -63,11 +63,14 @@ ipcMain.on('ather:pulse-select', (event, mode) => {
   }
   resize()
   if (!workspace.overlay) view.setVisible(true)
-  if (workspace.rendererReady) view.webContents.send('pulse:select-view', mode)
+  if (workspace.rendererReady) {
+    view.webContents.send('pulse:select-view', mode)
+    if (workspace.theme) view.webContents.send('pulse:theme', workspace.theme)
+  }
   if (!workspace.overlay) view.webContents.focus()
 })
 
-const THEME_KEYS = ['pulseTheme', 'ideTheme', 'accent', 'accentInk', 'font', 'mono', 'wallpaper']
+const THEME_KEYS = ['pulseTheme', 'ideTheme', 'themeAccent', 'accent', 'accentInk', 'bg', 'surface', 'card', 'text', 'muted', 'font', 'mono', 'wallpaper', 'ambientGlass', 'ambientBackdrop', 'ambientOpacity']
 function cleanTheme(theme) {
   if (!theme || typeof theme !== 'object') return null
   const out = {}

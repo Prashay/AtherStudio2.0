@@ -821,7 +821,8 @@ app.post('/api/file/copy', (req, res) => {
 
 app.put('/api/file', (req, res) => {
   try {
-    const abs = safeJoin(req.body.path || '')
+    const base = resolveProjectBase(req)
+    const abs = safeJoin(req.body.path || '', base)
     const content = req.body.content
     if (typeof content !== 'string') {
       return res.status(400).json({ error: 'content must be a string' })
@@ -838,7 +839,7 @@ app.put('/api/file', (req, res) => {
     } else {
       fs.writeFileSync(abs, content, 'utf8')
     }
-    res.json({ ok: true, path: toRel(abs) })
+    res.json({ ok: true, path: toRel(abs, base) })
   } catch (err) {
     res.status(err.code === 'EEXIST' ? 409 : err.status || 500).json({ error: err.message })
   }

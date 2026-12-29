@@ -111,9 +111,38 @@ function parseTypedDeclarators(rawDecl) {
     if (JAVA_KEYWORDS.has(name)) continue
     let finalType = typeStr + (nameMatch[2] ? nameMatch[2].replace(/\s+/g, '') : '')
     if (finalType === 'var' && rhs) {
-      const newMatch = /^new\s+([\w$.<>]+(?:\s*\[[^\]]*\])+|\w+(?:<[^>]*>)?)/.exec(rhs)
-      if (newMatch) {
-        finalType = normalizeTypeDisplay(newMatch[1].replace(/\[[^\]]*\]/g, '[]'))
+      const newArrMatch = /^new\s+([\w$.]+(?:\s*<[^;={}]*>)?)\s*((?:\[[^\]]*\])+)/.exec(rhs)
+      const newMatch = /^new\s+([\w$.]+(?:\s*<[^;={}]*>)?)/.exec(rhs)
+      if (newArrMatch) {
+        finalType = normalizeTypeDisplay(`${newArrMatch[1]}${newArrMatch[2].replace(/\[[^\]]*\]/g, '[]')}`)
+      } else if (newMatch) {
+        finalType = normalizeTypeDisplay(newMatch[1])
+      } else if (/^"(?:\\.|[^"\\])*"$/.test(rhs)) {
+        finalType = 'String'
+      } else if (/^(?:true|false)$/.test(rhs)) {
+        finalType = 'boolean'
+      } else if (/^-?\d+[lL]$/.test(rhs)) {
+        finalType = 'long'
+      } else if (/^-?\d+$/.test(rhs)) {
+        finalType = 'int'
+      } else if (/^-?(?:\d+\.\d*|\.\d+)[dD]?$/.test(rhs)) {
+        finalType = 'double'
+      } else if (/\.\s*split\s*\(/.test(rhs)) {
+        finalType = 'String[]'
+      } else if (/\.\s*keySet\s*\(/.test(rhs)) {
+        finalType = 'Set'
+      } else if (/\.\s*entrySet\s*\(/.test(rhs)) {
+        finalType = 'Set'
+      } else if (/\.\s*stream\s*\(/.test(rhs)) {
+        finalType = 'Stream'
+      } else if (/\.\s*toList\s*\(|Arrays\s*\.\s*asList\s*\(|List\s*\.\s*of\s*\(/.test(rhs)) {
+        finalType = 'List'
+      } else if (/Set\s*\.\s*of\s*\(/.test(rhs)) {
+        finalType = 'Set'
+      } else if (/Map\s*\.\s*of\s*\(/.test(rhs)) {
+        finalType = 'Map'
+      } else if (/\.\s*toString\s*\(/.test(rhs)) {
+        finalType = 'String'
       }
     }
     results.push({ name, type: finalType })
@@ -224,8 +253,50 @@ const STRING_MEMBERS = [
   m('toUpperCase', 'String')
 ]
 
+const OBJECT_MEMBERS = [
+  m('toString', 'String'),
+  m('equals', 'boolean', 'Object obj'),
+  m('hashCode', 'int'),
+  m('getClass', 'Class<?>')
+]
+
 const TYPE_MEMBERS = {
+  Object: OBJECT_MEMBERS,
+  PrintStream: [
+    m('println', 'void', 'Object x'),
+    m('print', 'void', 'Object x'),
+    m('printf', 'PrintStream', 'String format, Object... args'),
+    m('flush', 'void'),
+    m('close', 'void')
+  ],
   String: STRING_MEMBERS,
+  Character: [
+    m('charValue', 'char'),
+    m('compareTo', 'int', 'Character anotherCharacter'),
+    ...OBJECT_MEMBERS
+  ],
+  Integer: [
+    m('intValue', 'int'),
+    m('longValue', 'long'),
+    m('doubleValue', 'double'),
+    m('compareTo', 'int', 'Integer anotherInteger'),
+    ...OBJECT_MEMBERS
+  ],
+  Long: [
+    m('longValue', 'long'),
+    m('intValue', 'int'),
+    m('doubleValue', 'double'),
+    m('compareTo', 'int', 'Long anotherLong'),
+    ...OBJECT_MEMBERS
+  ],
+  Double: [
+    m('doubleValue', 'double'),
+    m('intValue', 'int'),
+    m('isNaN', 'boolean'),
+    m('isInfinite', 'boolean'),
+    m('compareTo', 'int', 'Double anotherDouble'),
+    ...OBJECT_MEMBERS
+  ],
   StringBuilder: [
     m('append', 'StringBuilder', 'Object obj'),
     m('toString', 'String'),
@@ -475,6 +546,204 @@ const STATIC_CHAIN_MEMBERS = {
     m('joining', 'Collector<CharSequence, ?, String>'),
     m('groupingBy', 'Collector<T, ?, Map<K, List<T>>>', 'Function<? super T, ? extends K> classifier'),
     m('counting', 'Collector<T, ?, Long>')
+  ],
+  'List': [
+    m('of', 'List<E>', 'E... elements'),
+    m('copyOf', 'List<E>', 'Collection<? extends E> coll')
+  ],
+  'Set': [
+    m('of', 'Set<E>', 'E... elements'),
+    m('copyOf', 'Set<E>', 'Collection<? extends E> coll')
+  ],
+  'Map': [
+    m('of', 'Map<K, V>', 'K k1, V v1'),
+    m('entry', 'Map.Entry<K, V>', 'K k, V v'),
+    m('copyOf', 'Map<K, V>', 'Map<? extends K, ? extends V> map')
+  ]
+}
+
+const CONSTRUCTOR_SIGNATURES = {
+  String: [
+    { params: '', returnType: 'String' },
+    { params: 'String original', returnType: 'String' },
+    { params: 'char[] value', returnType: 'String' }
+  ],
+  StringBuilder: [
+    { params: '', returnType: 'StringBuilder' },
+    { params: 'int capacity', returnType: 'StringBuilder' },
+    { params: 'String str', returnType: 'StringBuilder' }
+  ],
+  StringBuffer: [
+    { params: '', returnType: 'StringBuffer' },
+    { params: 'String str', returnType: 'StringBuffer' }
+  ],
+  ArrayList: [
+    { params: '', returnType: 'ArrayList<E>' },
+    { params: 'Collection<? extends E> c', returnType: 'ArrayList<E>' },
+    { params: 'int initialCapacity', returnType: 'ArrayList<E>' }
+  ],
+  LinkedList: [
+    { params: '', returnType: 'LinkedList<E>' },
+    { params: 'Collection<? extends E> c', returnType: 'LinkedList<E>' }
+  ],
+  HashSet: [
+    { params: '', returnType: 'HashSet<E>' },
+    { params: 'Collection<? extends E> c', returnType: 'HashSet<E>' },
+    { params: 'int initialCapacity', returnType: 'HashSet<E>' }
+  ],
+  LinkedHashSet: [
+    { params: '', returnType: 'LinkedHashSet<E>' },
+    { params: 'Collection<? extends E> c', returnType: 'LinkedHashSet<E>' }
+  ],
+  TreeSet: [
+    { params: '', returnType: 'TreeSet<E>' },
+    { params: 'Comparator<? super E> comparator', returnType: 'TreeSet<E>' },
+    { params: 'Collection<? extends E> c', returnType: 'TreeSet<E>' }
+  ],
+  HashMap: [
+    { params: '', returnType: 'HashMap<K, V>' },
+    { params: 'Map<? extends K, ? extends V> m', returnType: 'HashMap<K, V>' },
+    { params: 'int initialCapacity', returnType: 'HashMap<K, V>' }
+  ],
+  LinkedHashMap: [
+    { params: '', returnType: 'LinkedHashMap<K, V>' },
+    { params: 'Map<? extends K, ? extends V> m', returnType: 'LinkedHashMap<K, V>' }
+  ],
+  TreeMap: [
+    { params: '', returnType: 'TreeMap<K, V>' },
+    { params: 'Comparator<? super K> comparator', returnType: 'TreeMap<K, V>' },
+    { params: 'Map<? extends K, ? extends V> m', returnType: 'TreeMap<K, V>' }
+  ],
+  PriorityQueue: [
+    { params: '', returnType: 'PriorityQueue<E>' },
+    { params: 'Comparator<? super E> comparator', returnType: 'PriorityQueue<E>' },
+    { params: 'Collection<? extends E> c', returnType: 'PriorityQueue<E>' }
+  ],
+  ArrayDeque: [
+    { params: '', returnType: 'ArrayDeque<E>' },
+    { params: 'Collection<? extends E> c', returnType: 'ArrayDeque<E>' }
+  ],
+  Stack: [
+    { params: '', returnType: 'Stack<E>' }
+  ],
+  Scanner: [
+    { params: 'InputStream source', returnType: 'Scanner' },
+    { params: 'String source', returnType: 'Scanner' },
+    { params: 'File source', returnType: 'Scanner' }
+  ],
+  Exception: [
+    { params: '', returnType: 'Exception' },
+    { params: 'String message', returnType: 'Exception' },
+    { params: 'String message, Throwable cause', returnType: 'Exception' }
+  ],
+  RuntimeException: [
+    { params: '', returnType: 'RuntimeException' },
+    { params: 'String message', returnType: 'RuntimeException' },
+    { params: 'String message, Throwable cause', returnType: 'RuntimeException' }
+  ]
+}
+
+const OVERLOAD_SIGNATURES = {
+  'String.substring': [
+    { params: 'int beginIndex', returnType: 'String' },
+    { params: 'int beginIndex, int endIndex', returnType: 'String' }
+  ],
+  'String.indexOf': [
+    { params: 'String str', returnType: 'int' },
+    { params: 'String str, int fromIndex', returnType: 'int' },
+    { params: 'int ch', returnType: 'int' },
+    { params: 'int ch, int fromIndex', returnType: 'int' }
+  ],
+  'String.lastIndexOf': [
+    { params: 'String str', returnType: 'int' },
+    { params: 'String str, int fromIndex', returnType: 'int' },
+    { params: 'int ch', returnType: 'int' }
+  ],
+  'String.replace': [
+    { params: 'char oldChar, char newChar', returnType: 'String' },
+    { params: 'CharSequence target, CharSequence replacement', returnType: 'String' }
+  ],
+  'String.split': [
+    { params: 'String regex', returnType: 'String[]' },
+    { params: 'String regex, int limit', returnType: 'String[]' }
+  ],
+  'String.valueOf': [
+    { params: 'Object obj', returnType: 'String' },
+    { params: 'int i', returnType: 'String' },
+    { params: 'char[] data', returnType: 'String' },
+    { params: 'boolean b', returnType: 'String' }
+  ],
+  'StringBuilder.append': [
+    { params: 'Object obj', returnType: 'StringBuilder' },
+    { params: 'String str', returnType: 'StringBuilder' },
+    { params: 'char c', returnType: 'StringBuilder' },
+    { params: 'int i', returnType: 'StringBuilder' }
+  ],
+  'StringBuilder.substring': [
+    { params: 'int start', returnType: 'String' },
+    { params: 'int start, int end', returnType: 'String' }
+  ],
+  'List.add': [
+    { params: 'E e', returnType: 'boolean' },
+    { params: 'int index, E element', returnType: 'void' }
+  ],
+  'List.remove': [
+    { params: 'int index', returnType: 'E' },
+    { params: 'Object o', returnType: 'boolean' }
+  ],
+  'Arrays.sort': [
+    { params: 'int[] a', returnType: 'void' },
+    { params: 'int[] a, int fromIndex, int toIndex', returnType: 'void' },
+    { params: 'T[] a', returnType: 'void' },
+    { params: 'T[] a, Comparator<? super T> c', returnType: 'void' }
+  ],
+  'Arrays.fill': [
+    { params: 'int[] a, int val', returnType: 'void' },
+    { params: 'T[] a, T val', returnType: 'void' },
+    { params: 'T[] a, int fromIndex, int toIndex, T val', returnType: 'void' }
+  ],
+  'Arrays.binarySearch': [
+    { params: 'int[] a, int key', returnType: 'int' },
+    { params: 'T[] a, T key', returnType: 'int' }
+  ],
+  'Math.max': [
+    { params: 'int a, int b', returnType: 'int' },
+    { params: 'long a, long b', returnType: 'long' },
+    { params: 'double a, double b', returnType: 'double' }
+  ],
+  'Math.min': [
+    { params: 'int a, int b', returnType: 'int' },
+    { params: 'long a, long b', returnType: 'long' },
+    { params: 'double a, double b', returnType: 'double' }
+  ],
+  'Math.abs': [
+    { params: 'int a', returnType: 'int' },
+    { params: 'long a', returnType: 'long' },
+    { params: 'double a', returnType: 'double' }
+  ],
+  'Collections.sort': [
+    { params: 'List<T> list', returnType: 'void' },
+    { params: 'List<T> list, Comparator<? super T> c', returnType: 'void' }
+  ],
+  'Integer.parseInt': [
+    { params: 'String s', returnType: 'int' },
+    { params: 'String s, int radix', returnType: 'int' }
+  ],
+  'System.out.println': [
+    { params: '', returnType: 'void' },
+    { params: 'String x', returnType: 'void' },
+    { params: 'int x', returnType: 'void' },
+    { params: 'Object x', returnType: 'void' }
+  ],
+  'System.out.print': [
+    { params: 'String s', returnType: 'void' },
+    { params: 'int i', returnType: 'void' },
+    { params: 'Object obj', returnType: 'void' }
+  ],
+  'System.err.println': [
+    { params: '', returnType: 'void' },
+    { params: 'String x', returnType: 'void' },
+    { params: 'Object x', returnType: 'void' }
   ]
 }
 
@@ -704,7 +973,10 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
     // Ignore lines with trailing method call signature `foo(...)` without `=`
     if (/^[\w$.<>[\] ]+\s+[\w$]+\s*\([^)]*\)\s*$/.test(declSource)) continue
 
-    for (const decl of parseTypedDeclarators(declSource)) {
+    const rawDeclSource = isHeaderStmt ? declSource : source.slice(stmtOffset, stmtMatch.index + stmtMatch[0].length)
+    const declLine = code.slice(0, stmtOffset).split('\n').length
+    const cleanDeclSnippet = rawDeclSource.replace(/\s+/g, ' ').trim().slice(0, 72)
+    for (const decl of parseTypedDeclarators(rawDeclSource)) {
       symbols.push({
         name: decl.name,
         insertText: decl.name,
@@ -712,6 +984,8 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
         kind: 'local',
         badge: 'v',
         offset: stmtOffset,
+        declLine,
+        declText: cleanDeclSnippet,
         detail: `${decl.type} ${decl.name}`
       })
     }
@@ -725,6 +999,8 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
     if (!openScopeSet.has(braceIdx)) continue
     const paramsStr = (mh[2] || '').trim()
     if (!paramsStr) continue
+    const paramHeaderOffset = mh.index + Math.max(0, mh[0].search(/[^;{}\s]/))
+    const paramLine = code.slice(0, paramHeaderOffset).split('\n').length
     for (const paramChunk of splitTopLevel(paramsStr, ',')) {
       for (const decl of parseTypedDeclarators(paramChunk)) {
         symbols.push({
@@ -734,6 +1010,8 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
           kind: 'param',
           badge: 'p',
           offset: mh.index,
+          declLine: paramLine,
+          declText: `param ${decl.type} ${decl.name}`,
           detail: `${decl.type} ${decl.name}`
         })
       }
@@ -752,6 +1030,8 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
     if (/\b(?:class|interface|enum|record)\b/.test(stmt)) continue
     if (/^[\w$.<>[\] @(),]+\s+[\w$]+\s*\([^)]*\)/.test(stmt) && !stmt.includes('=')) continue
     const fieldIsStatic = /\bstatic\b/.test(stmt)
+    const fieldLine = code.slice(0, stmtOffset).split('\n').length
+    const fieldDeclSnippet = source.slice(stmtOffset, fm.index + fm[0].length).replace(/\s+/g, ' ').trim().slice(0, 72)
     for (const decl of parseTypedDeclarators(stmt)) {
       symbols.push({
         name: decl.name,
@@ -761,6 +1041,8 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
         badge: 'f',
         isStatic: fieldIsStatic,
         offset: stmtOffset,
+        declLine: fieldLine,
+        declText: fieldDeclSnippet,
         detail: `${decl.type} ${decl.name}`
       })
     }
@@ -787,13 +1069,18 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
     seenMethods.add(item.label)
     const hasParams = !/\(\s*\)/.test((item.detail || '').split(':')[0])
     const returnType = (item.detail || '').split(':').slice(1).join(':').trim() || 'void'
+    const headerSnippet = code.slice(Math.max(0, item.offset - 48), item.offset + 80)
     methodItems.push({
       name: item.name,
       insertText: `${item.name}()`,
+      displayText: `${item.name}(${(item.detail || '').split(':')[0].replace(/^\(|\)$/g, '')})`,
       type: returnType,
       kind: 'method',
       badge: 'm',
+      isStatic: /\bstatic\b/.test(headerSnippet),
       offset: item.offset,
+      declLine: item.startLine,
+      declText: item.label,
       caretOffsetDelta: item.name.length + (hasParams ? 1 : 2),
       detail: item.label
     })
@@ -858,24 +1145,25 @@ function inferReturnTypeFromCallSite(code, callIndex) {
   const declMatch = /^(?:(?:final|var)\s+)?([\w$.<>[\]]+)\s+[\w$]+\s*=/.exec(lineText)
   if (declMatch && declMatch[1] !== 'var') return declMatch[1]
   if (/^(?:if|while)\s*\(/.test(lineText)) return 'boolean'
+  if (/^(?:this\s*\.\s*)?[A-Za-z_$][\w$]*\s*\(/.test(lineText) && !/=|\breturn\b/.test(lineText)) return 'void'
   return 'Object'
 }
 
-function extractUndeclaredMethodCalls(path, source, code, outline) {
-  const declared = new Set(outline.filter((item) => item.kind === 'method').map((item) => item.name))
+function extractMethodCallSignatures(path, source, code, targetName = null, excludeLine = -1) {
   const calls = new Map()
-  const lines = code.split('\n')
   const callRegex = /\b([A-Za-z_$][\w$]*)\s*\(/g
   let m
   while ((m = callRegex.exec(code)) !== null) {
     const name = m[1]
-    if (JAVA_KEYWORDS.has(name) || declared.has(name) || calls.has(name)) continue
+    if (targetName && name !== targetName) continue
+    if (JAVA_KEYWORDS.has(name) || calls.has(name)) continue
     const prefix = code.slice(Math.max(0, m.index - 24), m.index)
     if (/(?:\bnew\s+|\.\s*)$/.test(prefix) && !/\bthis\s*\.\s*$/.test(prefix)) continue
     const { depth } = findEnclosingBraceAt(code, m.index)
     if (depth < 2) continue
+    const callLine = code.slice(0, m.index).split('\n').length
+    if (callLine === excludeLine) continue
 
-    // Extract balanced argument list
     const openParen = m.index + m[0].length - 1
     let pDepth = 1
     let i = openParen + 1
@@ -885,17 +1173,16 @@ function extractUndeclaredMethodCalls(path, source, code, outline) {
       i++
     }
     if (pDepth !== 0) continue
-    const argsRaw = code.slice(openParen + 1, i - 1).trim()
-    const callLine = code.slice(0, m.index).split('\n').length
+    const rawSourceArgs = source.slice(openParen + 1, i - 1).trim()
     const { variables } = extractScopedSymbols(path, source, code, callLine, m.index)
     const usedNames = new Set()
     const params = []
-    if (argsRaw) {
-      const rawArgs = splitTopLevel(argsRaw, ',')
-      rawArgs.forEach((rawArg, idx) => {
-        const argTrimmed = rawArg.trim()
-        const rawSourceArg = source.slice(openParen + 1, i - 1)
-        const origArg = splitTopLevel(rawSourceArg, ',')[idx]?.trim() || argTrimmed
+    if (rawSourceArgs) {
+      const codeArgs = splitTopLevel(code.slice(openParen + 1, i - 1), ',')
+      const origArgs = splitTopLevel(source.slice(openParen + 1, i - 1), ',')
+      origArgs.forEach((origArgRaw, idx) => {
+        const origArg = origArgRaw.trim()
+        const argTrimmed = (codeArgs[idx] ?? origArgRaw).trim()
         if (/^[A-Za-z_$][\w$]*$/.test(argTrimmed)) {
           const found = variables.find((v) => v.name === argTrimmed)
           if (found) {
@@ -912,42 +1199,127 @@ function extractUndeclaredMethodCalls(path, source, code, outline) {
     }
     calls.set(name, {
       name,
+      params,
       paramsStr: params.join(', '),
       inferredReturnType: inferReturnTypeFromCallSite(code, m.index),
+      callLine,
+      rawCallArgs: `(${rawSourceArgs})`,
       offset: m.index
     })
   }
   return [...calls.values()]
 }
 
+function extractUndeclaredMethodCalls(path, source, code, outline) {
+  const declared = new Set(outline.filter((item) => item.kind === 'method').map((item) => item.name))
+  return extractMethodCallSignatures(path, source, code).filter((c) => !declared.has(c.name))
+}
+
+function findEnclosingOpenParen(code, caretOffset) {
+  let depthParen = 0
+  let depthBracket = 0
+  let activeIndex = 0
+  let openParen = -1
+  for (let i = caretOffset - 1; i >= Math.max(0, caretOffset - 600); i--) {
+    const ch = code[i]
+    if (ch === ')') depthParen++
+    else if (ch === '(') {
+      if (depthParen === 0) {
+        openParen = i
+        break
+      }
+      depthParen--
+    } else if (ch === ']') depthBracket++
+    else if (ch === '[') depthBracket = Math.max(0, depthBracket - 1)
+    else if (ch === ',' && depthParen === 0 && depthBracket === 0) activeIndex++
+    else if (ch === ';' || ch === '{' || ch === '}') break
+  }
+  return { openParen, activeIndex }
+}
+
+function detectMethodDeclarationHeader(code, openParen) {
+  if (openParen < 0) return null
+  const { depth } = findEnclosingBraceAt(code, openParen)
+  if (depth !== 1) return null
+  const beforeOpen = code.slice(Math.max(0, openParen - 180), openParen)
+  const chunk = beforeOpen.split(/[;{}]/).at(-1) || ''
+  const match = /^\s*(?:@[\w$.]+(?:\s*\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final|abstract|synchronized|default|native|strictfp|sealed|non-sealed)\s+)*(?:<[\w$,\s?.&]+>\s+)?([\w$.<>?,\[\]](?:[\w$.<>?,\[\] ]*[\w$.<>?,\[\]])?)\s+([A-Za-z_$][\w$]*)\s*$/.exec(chunk)
+  if (!match) return null
+  const returnType = match[1].trim()
+  const methodName = match[2]
+  if (/^(?:new|return|throw|else|if|while|for|switch|catch|case)\b/.test(returnType) || JAVA_KEYWORDS.has(methodName)) return null
+  return { returnType, methodName }
+}
+
+const STANDARD_CLASS_METHOD_STUBS = [
+  { name: 'main', paramsStr: 'String[] args', returnType: 'void', mods: 'public static ', body: '' },
+  { name: 'toString', paramsStr: '', returnType: 'String', mods: 'public ', body: 'return super.toString();' },
+  { name: 'equals', paramsStr: 'Object o', returnType: 'boolean', mods: 'public ', body: 'return super.equals(o);' },
+  { name: 'hashCode', paramsStr: '', returnType: 'int', mods: 'public ', body: 'return super.hashCode();' },
+  { name: 'compareTo', paramsStr: 'Object o', returnType: 'int', mods: 'public ', body: 'return 0;' },
+  { name: 'run', paramsStr: '', returnType: 'void', mods: 'public ', body: '' }
+]
+
 function getClassLevelMethodStubCompletions(path, source, code, line, column, text, beforeWord, afterCaret, prefix, wordStart, lineStart, explicit) {
   if (/^\s*(?:package|import)\b/.test(text)) return null
   if (/[=(;{}]/.test(beforeWord)) return null
   if (/\b(?:class|interface|enum|record)\s+[\w$]*$/.test(beforeWord)) return null
+  if (/\.\s*$/.test(beforeWord)) return null
   const { depth } = findEnclosingBraceAt(code, lineStart + wordStart)
   if (depth !== 1) return null
 
+  const withoutMods = beforeWord.trim().replace(/^@[\w$.]+(?:\s*\([^)]*\))?\s+/, '').replace(MODIFIER_RE, '').trim()
+  const hasReturnType = Boolean(withoutMods)
+  if (!hasReturnType && (!prefix || prefix.length < 2) && !explicit) return null
+  if (!hasReturnType && prefix && /^(?:public|private|protected|static|final|abstract|void|int|long|double|float|boolean|char|byte|short|class|interface|enum|record|psvm)/.test(prefix)) {
+    return null
+  }
+
   const outline = javaOutline(path, source)
+  const declaredNames = new Set(outline.filter((item) => item.kind === 'method').map((item) => item.name))
   const calls = extractUndeclaredMethodCalls(path, source, code, outline)
-  if (!calls.length) return null
+  const candidates = calls.map((call) => ({ ...call, mods: '' }))
+
+  for (const std of STANDARD_CLASS_METHOD_STUBS) {
+    if (declaredNames.has(std.name) || candidates.some((c) => c.name === std.name)) continue
+    if (!hasReturnType || withoutMods === std.returnType) {
+      candidates.push({
+        name: std.name,
+        paramsStr: std.paramsStr,
+        inferredReturnType: std.returnType,
+        mods: hasReturnType ? '' : std.mods,
+        body: std.body
+      })
+    }
+  }
 
   const lower = prefix.toLowerCase()
-  const matched = calls
+  const matched = candidates
     .filter((call) => !prefix || call.name.toLowerCase().includes(lower))
     .sort((a, b) => {
       const aStarts = a.name.toLowerCase().startsWith(lower) ? 0 : 1
       const bStarts = b.name.toLowerCase().startsWith(lower) ? 0 : 1
       return aStarts - bStarts || a.name.length - b.name.length || a.name.localeCompare(b.name)
     })
+
+  // Also offer a clean method body stub when user already typed return type + method name prefix (e.g. `public static int calc`)
+  if (hasReturnType && prefix && !/^\d/.test(prefix) && !JAVA_KEYWORDS.has(prefix) && !matched.some((item) => item.name === prefix)) {
+    matched.push({
+      name: prefix,
+      paramsStr: '',
+      inferredReturnType: withoutMods,
+      mods: '',
+      isGenericStub: true
+    })
+  }
+
   if (!matched.length) return null
   if (!explicit && prefix) {
-    const exact = matched.find((item) => item.name === prefix)
+    const exact = matched.find((item) => item.name === prefix && !item.isGenericStub)
     const hasLonger = matched.some((item) => item.name !== prefix && item.name.toLowerCase().startsWith(lower))
     if (exact && !hasLonger) return null
   }
 
-  const withoutMods = beforeWord.trim().replace(MODIFIER_RE, '').trim()
-  const hasReturnType = Boolean(withoutMods)
   const newline = source.includes('\r\n') ? '\r\n' : '\n'
   const rawLine = source.split('\n')[line - 1] ?? ''
   const lineIndent = /^[\t ]*/.exec(rawLine)?.[0] || ''
@@ -963,13 +1335,18 @@ function getClassLevelMethodStubCompletions(path, source, code, line, column, te
     prefix,
     explicit,
     items: matched.slice(0, 8).map((call) => {
-      const signaturePrefix = hasReturnType ? '' : `${call.inferredReturnType} `
+      const signaturePrefix = hasReturnType ? '' : `${call.mods || ''}${call.inferredReturnType} `
+      const bodyText = call.body ? call.body : ''
       const insertText = hasTrailingParen
         ? `${signaturePrefix}${call.name}`
-        : `${signaturePrefix}${call.name}(${call.paramsStr}) {${newline}${bodyIndent}${newline}${lineIndent}}`
+        : call.isGenericStub
+          ? `${signaturePrefix}${call.name}() {${newline}${bodyIndent}${newline}${lineIndent}}`
+          : `${signaturePrefix}${call.name}(${call.paramsStr}) {${newline}${bodyIndent}${bodyText}${newline}${lineIndent}}`
       const caretOffsetDelta = hasTrailingParen
         ? insertText.length
-        : `${signaturePrefix}${call.name}(${call.paramsStr}) {${newline}${bodyIndent}`.length
+        : call.isGenericStub
+          ? `${signaturePrefix}${call.name}(`.length
+          : `${signaturePrefix}${call.name}(${call.paramsStr}) {${newline}${bodyIndent}${bodyText}`.length
       return {
         name: call.name,
         insertText,
@@ -977,6 +1354,8 @@ function getClassLevelMethodStubCompletions(path, source, code, line, column, te
         type: hasReturnType ? withoutMods : call.inferredReturnType,
         kind: 'method',
         badge: 'm',
+        inferredFromLine: call.callLine || null,
+        inferredCallArgs: call.rawCallArgs || '',
         detail: `${hasReturnType ? withoutMods : call.inferredReturnType} ${call.name}(${call.paramsStr})`,
         source: source.slice(0, replaceStart) + insertText + source.slice(replaceEnd),
         caret: replaceStart + caretOffsetDelta
@@ -1019,6 +1398,266 @@ function projectClassToMembers(cls, staticOnly = false) {
   return items
 }
 
+function mergeObjectMembers(members) {
+  const seen = new Set(members.map((x) => `${x.kind}:${x.name}`))
+  const extras = OBJECT_MEMBERS.filter((x) => !seen.has(`${x.kind}:${x.name}`))
+  return [...members, ...extras]
+}
+
+// Extract the full receiver expression immediately before a trailing `.` (supports chains like `str.trim().`, `arr[0].`, `"hi".`, `new ArrayList<>().`)
+function extractDotReceiverExpr(beforeDotWithDot) {
+  const dotMatch = /\.\s*$/.exec(beforeDotWithDot)
+  if (!dotMatch) return ''
+  let i = dotMatch.index - 1
+  while (i >= 0 && /\s/.test(beforeDotWithDot[i])) i--
+  if (i < 0) return ''
+
+  let pDepth = 0
+  let bDepth = 0
+  let aDepth = 0
+  let end = i + 1
+  while (i >= 0) {
+    const ch = beforeDotWithDot[i]
+    if (ch === ')') pDepth++
+    else if (ch === '(') {
+      if (pDepth === 0) break
+      pDepth--
+    } else if (ch === ']') bDepth++
+    else if (ch === '[') {
+      if (bDepth === 0) break
+      bDepth--
+    } else if (ch === '>' && beforeDotWithDot[i - 1] !== '-' && pDepth === 0 && bDepth === 0) {
+      aDepth++
+    } else if (ch === '<' && aDepth > 0) {
+      aDepth--
+    } else if (pDepth === 0 && bDepth === 0 && aDepth === 0) {
+      if (ch === '"') {
+        i--
+        while (i >= 0 && !(beforeDotWithDot[i] === '"' && beforeDotWithDot[i - 1] !== '\\')) i--
+        if (i >= 0) {
+          i--
+          continue
+        }
+        break
+      }
+      if (/[\w$.]/.test(ch)) {
+        i--
+        continue
+      }
+      if (/\s/.test(ch)) {
+        // Keep `new Type(...)` together
+        const prevSlice = beforeDotWithDot.slice(0, i).trimEnd()
+        if (/\bnew$/.test(prevSlice)) {
+          i = prevSlice.length - 3
+          break
+        }
+        // Keep `a . b` across spaces around dot
+        const restRight = beforeDotWithDot.slice(i + 1, end).trimStart()
+        if (restRight.startsWith('.')) {
+          i--
+          continue
+        }
+        const leftChar = prevSlice.at(-1)
+        if (leftChar === '.') {
+          i = prevSlice.length - 1
+          continue
+        }
+        break
+      }
+      break
+    }
+    i--
+  }
+  const expr = beforeDotWithDot.slice(Math.max(0, i), end).trim()
+  if (/^\d+$/.test(expr)) return ''
+  return expr
+}
+
+function splitReceiverChain(expr) {
+  const segments = []
+  let p = 0, b = 0, a = 0, inStr = false
+  let start = 0
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i]
+    if (ch === '"' && expr[i - 1] !== '\\') inStr = !inStr
+    else if (inStr) continue
+    else if (ch === '(') p++
+    else if (ch === ')') p = Math.max(0, p - 1)
+    else if (ch === '[') b++
+    else if (ch === ']') b = Math.max(0, b - 1)
+    else if (ch === '<') a++
+    else if (ch === '>' && a > 0) a--
+    else if (ch === '.' && p === 0 && b === 0 && a === 0) {
+      segments.push(expr.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  segments.push(expr.slice(start).trim())
+  return segments.filter(Boolean)
+}
+
+function substituteGenericType(ownerType, returnType) {
+  if (!ownerType || !returnType) return returnType
+  const angleIdx = ownerType.indexOf('<')
+  const closeIdx = ownerType.lastIndexOf('>')
+  if (angleIdx < 0 || closeIdx <= angleIdx) return returnType
+  const inner = ownerType.slice(angleIdx + 1, closeIdx)
+  const args = splitTopLevel(inner, ',').map((s) => s.trim())
+  if (!args.length) return returnType
+  if (returnType === 'E' || returnType === 'T') return args[0] || returnType
+  if (returnType === 'K') return args[0] || returnType
+  if (returnType === 'V') return args[1] || args[0] || returnType
+  return returnType
+    .replace(/\bSet<K>\b/g, `Set<${args[0]}>`)
+    .replace(/\bCollection<V>\b/g, `Collection<${args[1] || args[0]}>`)
+    .replace(/\bList<E>\b|\bList<T>\b/g, `List<${args[0]}>`)
+    .replace(/\bStream<E>\b|\bStream<T>\b/g, `Stream<${args[0]}>`)
+}
+
+function resolveTypeMembersForType(typeStr, code, projectClasses, variables, methods) {
+  if (!typeStr) return { members: [], staticOwner: null }
+  if (/\[\s*\]/.test(typeStr)) {
+    return { members: [f('length', 'int'), m('clone', typeStr)], staticOwner: null }
+  }
+  const baseType = typeStr.replace(/<.*$/, '').split('.').at(-1).trim()
+  if (/^(?:int|long|double|float|boolean|char|byte|short|void)$/.test(baseType)) {
+    return { members: [], staticOwner: null }
+  }
+  if (TYPE_MEMBERS[baseType]) {
+    return { members: mergeObjectMembers(TYPE_MEMBERS[baseType]), staticOwner: null }
+  }
+  const customCls = resolveProjectClass(code, typeStr, projectClasses)
+  if (customCls) {
+    return { members: mergeObjectMembers(projectClassToMembers(customCls, false)), staticOwner: null }
+  }
+  return { members: [], staticOwner: null }
+}
+
+function resolveReceiverMembers(receiverExpr, path, source, code, line, caretOffset, variables, methods, projectClasses) {
+  if (!receiverExpr) return { members: [], ownerType: '', staticKey: '' }
+  const cleanWhole = receiverExpr.replace(/\s*\.\s*/g, '.').trim()
+  if (STATIC_CHAIN_MEMBERS[cleanWhole]) {
+    return { members: STATIC_CHAIN_MEMBERS[cleanWhole], ownerType: cleanWhole, staticKey: cleanWhole }
+  }
+  if (cleanWhole === 'this') {
+    return { members: [...variables.filter((v) => v.kind === 'field'), ...methods], ownerType: 'this', staticKey: '' }
+  }
+  if (cleanWhole === 'super') {
+    return { members: OBJECT_MEMBERS, ownerType: 'Object', staticKey: '' }
+  }
+
+  const segments = splitReceiverChain(receiverExpr)
+  if (!segments.length) return { members: [], ownerType: '', staticKey: '' }
+
+  // Strip trailing `[idx]` layers after resolving segment type
+  const peelBrackets = (seg) => {
+    let base = seg.trim()
+    let arrayIndexingCount = 0
+    while (/\[[^\]]*\]\s*$/.test(base)) {
+      base = base.replace(/\[[^\]]*\]\s*$/, '').trim()
+      arrayIndexingCount++
+    }
+    return { base, arrayIndexingCount }
+  }
+  const applyBracketPeel = (typeStr, count) => {
+    let out = typeStr
+    for (let c = 0; c < count && out; c++) {
+      if (/\[\s*\]\s*$/.test(out)) out = out.replace(/\[\s*\]\s*$/, '').trim()
+      else return ''
+    }
+    return out
+  }
+
+  let curType = ''
+  let staticKey = ''
+  const outline = javaOutline(path, source)
+
+  for (let idx = 0; idx < segments.length; idx++) {
+    const { base, arrayIndexingCount } = peelBrackets(segments[idx])
+    if (idx === 0) {
+      if (/^"/.test(base)) {
+        curType = 'String'
+      } else if (/^new\s+([\w$.]+)/.test(base)) {
+        curType = /^new\s+([\w$.<>]+)/.exec(base)?.[1] || ''
+      } else if (/^([A-Za-z_$][\w$]*)\s*\(/.test(base)) {
+        const fnName = /^([A-Za-z_$][\w$]*)\s*\(/.exec(base)[1]
+        const localMeth = outline.find((item) => item.kind === 'method' && item.name === fnName)
+        if (localMeth) {
+          curType = (localMeth.detail || '').split(':').slice(1).join(':').trim()
+        } else {
+          for (const cls of projectClasses) {
+            const pm = cls.methods?.find((x) => x.name === fnName)
+            if (pm) { curType = pm.returnType; break }
+          }
+        }
+      } else if (base === 'this') {
+        curType = '__THIS__'
+      } else if (base === 'super') {
+        curType = 'Object'
+      } else {
+        const recvVar = variables.find((v) => v.name === base)
+        if (recvVar) {
+          curType = recvVar.type
+        } else if (STATIC_CHAIN_MEMBERS[base]) {
+          staticKey = base
+          curType = `__STATIC__:${base}`
+        } else {
+          const staticCls = resolveProjectClass(code, base, projectClasses)
+          if (staticCls) {
+            staticKey = staticCls.name
+            curType = `__STATIC_CLS__:${staticCls.qualifiedName}`
+          }
+        }
+      }
+      if (arrayIndexingCount > 0) curType = applyBracketPeel(curType, arrayIndexingCount)
+      if (!curType) return { members: [], ownerType: '', staticKey: '' }
+      continue
+    }
+
+    // Subsequent segment `.member` or `.method(...)`
+    const callMatch = /^([A-Za-z_$][\w$]*)\s*\(/.exec(base)
+    const memberName = callMatch ? callMatch[1] : base
+    if (!/^[A-Za-z_$][\w$]*$/.test(memberName)) return { members: [], ownerType: '', staticKey: '' }
+
+    let candidates = []
+    if (curType === '__THIS__') {
+      candidates = [...variables.filter((v) => v.kind === 'field'), ...methods]
+    } else if (curType.startsWith('__STATIC__:')) {
+      const sk = curType.slice('__STATIC__:'.length)
+      candidates = STATIC_CHAIN_MEMBERS[sk] || []
+    } else if (curType.startsWith('__STATIC_CLS__:')) {
+      const qn = curType.slice('__STATIC_CLS__:'.length)
+      const cls = projectClasses.find((c) => c.qualifiedName === qn)
+      candidates = projectClassToMembers(cls, true)
+    } else {
+      candidates = resolveTypeMembersForType(curType, code, projectClasses, variables, methods).members
+    }
+
+    const found = candidates.find((c) => c.name === memberName && (callMatch ? c.kind === 'method' : c.kind !== 'method'))
+      || candidates.find((c) => c.name === memberName)
+    if (!found) return { members: [], ownerType: '', staticKey: '' }
+    curType = substituteGenericType(curType, found.type)
+    staticKey = ''
+    if (arrayIndexingCount > 0) curType = applyBracketPeel(curType, arrayIndexingCount)
+    if (!curType) return { members: [], ownerType: '', staticKey: '' }
+  }
+
+  if (curType === '__THIS__') {
+    return { members: [...variables.filter((v) => v.kind === 'field'), ...methods], ownerType: 'this', staticKey: '' }
+  }
+  if (curType.startsWith('__STATIC__:')) {
+    const sk = curType.slice('__STATIC__:'.length)
+    return { members: STATIC_CHAIN_MEMBERS[sk] || [], ownerType: sk, staticKey: sk }
+  }
+  if (curType.startsWith('__STATIC_CLS__:')) {
+    const qn = curType.slice('__STATIC_CLS__:'.length)
+    const cls = projectClasses.find((c) => c.qualifiedName === qn)
+    return { members: projectClassToMembers(cls, true), ownerType: cls?.name || qn, staticKey: cls?.name || '' }
+  }
+  const resolved = resolveTypeMembersForType(curType, code, projectClasses, variables, methods)
+  return { members: resolved.members, ownerType: curType, staticKey: '' }
+}
+
 export function getJavaCompletions(path, source, line, column, { explicit = false, projectClasses = [] } = {}) {
   if (!path?.endsWith('.java') || !source || line < 1) return null
   const code = maskJavaNonCode(source)
@@ -1035,7 +1674,8 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
   const prefix = wordMatch ? wordMatch[0] : ''
   const wordStart = wordMatch ? wordMatch.index : column
   const beforeWord = beforeCaret.slice(0, wordStart)
-  const isDotAccess = /[\w$]\s*\.\s*$/.test(beforeWord)
+  const receiverExpr = extractDotReceiverExpr(beforeWord)
+  const isDotAccess = Boolean(receiverExpr)
 
   if (!explicit && !prefix && !isDotAccess) return null
   if (!explicit && /^\d/.test(prefix)) return null
@@ -1046,39 +1686,89 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
   )
   if (methodStubResult) return methodStubResult
 
-  if (isDeclarationNameContext(beforeWord)) return null
   const caretOffset = lineStart + column
+  const { openParen: declOpenParen, activeIndex: declArgIndex } = findEnclosingOpenParen(code, caretOffset)
+  const declHeader = detectMethodDeclarationHeader(code, declOpenParen)
+  if (declHeader) {
+    const segStart = Math.max(declOpenParen + 1, lineStart)
+    const beforeDeclWord = code.slice(declOpenParen + 1, lineStart + wordStart)
+    const afterLastComma = splitTopLevel(beforeDeclWord, ',').at(-1)?.trim() || ''
+    const isTypingParamName = Boolean(afterLastComma && !isDotAccess)
+    const callHint = extractMethodCallSignatures(path, source, code, declHeader.methodName, line)[0] || null
+    const inferredParam = callHint?.params?.[declArgIndex] || ''
+    const inferredParts = inferredParam ? /^(.*)\s+([A-Za-z_$][\w$]*)$/.exec(inferredParam.trim()) : null
+    const paramPool = []
+    if (!isTypingParamName) {
+      if (inferredParam) {
+        paramPool.push({
+          name: inferredParam,
+          insertText: inferredParam,
+          displayText: inferredParam,
+          type: 'inferred',
+          kind: 'param',
+          badge: 'p',
+          inferredFromLine: callHint.callLine,
+          inferredCallArgs: callHint.rawCallArgs,
+          detail: inferredParam
+        })
+      }
+      paramPool.push(...STANDARD_TYPES)
+      for (const kw of ['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short']) {
+        paramPool.push({ name: kw, insertText: kw, displayText: kw, type: 'primitive', kind: 'keyword', badge: 'k', detail: kw })
+      }
+    } else if (inferredParts) {
+      paramPool.push({
+        name: inferredParts[2],
+        insertText: inferredParts[2],
+        displayText: inferredParts[2],
+        type: inferredParts[1].trim(),
+        kind: 'param',
+        badge: 'p',
+        inferredFromLine: callHint.callLine,
+        inferredCallArgs: callHint.rawCallArgs,
+        detail: inferredParam
+      })
+    }
+    const lowerDecl = prefix.toLowerCase()
+    const matchedDecl = paramPool
+      .filter((item) => !prefix || item.name.toLowerCase().includes(lowerDecl))
+      .sort((a, b) => {
+        const aInf = a.inferredFromLine ? 0 : 1
+        const bInf = b.inferredFromLine ? 0 : 1
+        const aStarts = a.name.toLowerCase().startsWith(lowerDecl) ? 0 : 1
+        const bStarts = b.name.toLowerCase().startsWith(lowerDecl) ? 0 : 1
+        return aInf - bInf || aStarts - bStarts || a.name.length - b.name.length || a.name.localeCompare(b.name)
+      })
+      .slice(0, 10)
+    if (matchedDecl.length) {
+      const replaceStart = lineStart + wordStart
+      const replaceEnd = lineStart + column
+      return {
+        offset: wordStart,
+        replaceStart,
+        replaceEnd,
+        prefix,
+        explicit,
+        items: matchedDecl.map((item) => ({
+          ...item,
+          insertText: item.insertText || item.name,
+          source: source.slice(0, replaceStart) + (item.insertText || item.name) + source.slice(replaceEnd),
+          caret: replaceStart + (item.insertText || item.name).length
+        }))
+      }
+    }
+    return null
+  }
+
+  if (isDeclarationNameContext(beforeWord)) return null
   const { depth: scopeDepth } = findEnclosingBraceAt(code, lineStart + wordStart)
   const { variables, methods, isStaticMethod } = extractScopedSymbols(path, source, code, line, caretOffset)
 
-  // Check dot-access completion: e.g. `arr.`, `System.out.`, `myService.`, `this.`
-  const chainMatch = /((?:[\w$]+\s*\.\s*)+)$/.exec(beforeWord)
+  // Check dot-access completion: `arr.`, `System.out.`, `str.trim().`, `arr[0].`, `findDuplicates(str).`, `this.`
   let pool = []
-  if (chainMatch) {
-    const chain = chainMatch[1].replace(/\s+/g, '').replace(/\.$/, '')
-    const parts = chain.split('.')
-    if (chain === 'this') {
-      pool = [...variables.filter((v) => v.kind === 'field'), ...methods]
-    } else if (STATIC_CHAIN_MEMBERS[chain]) {
-      pool = STATIC_CHAIN_MEMBERS[chain]
-    } else if (parts.length === 1) {
-      const recvVar = variables.find((v) => v.name === parts[0])
-      if (recvVar) {
-        if (/\[\s*\]/.test(recvVar.type)) {
-          pool = [f('length', 'int'), m('clone', recvVar.type)]
-        } else {
-          const baseType = recvVar.type.replace(/<.*$/, '').split('.').at(-1).trim()
-          pool = TYPE_MEMBERS[baseType] || []
-          if (!pool.length) {
-            const customCls = resolveProjectClass(code, recvVar.type, projectClasses)
-            if (customCls) pool = projectClassToMembers(customCls, false)
-          }
-        }
-      } else {
-        const staticCls = resolveProjectClass(code, parts[0], projectClasses)
-        if (staticCls) pool = projectClassToMembers(staticCls, true)
-      }
-    }
+  if (isDotAccess) {
+    const resolved = resolveReceiverMembers(receiverExpr, path, source, code, line, caretOffset, variables, methods, projectClasses)
+    pool = resolved.members
     if (!pool.length) return null
   } else {
     const usableVars = variables.filter((v) => !(v.kind === 'field' && isStaticMethod && !v.isStatic))
@@ -1157,12 +1847,14 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
         : nameLower.startsWith(lower) ? 1
         : 2
       const indexPenalty = arrayIndexBoost && !isNumericType(item.type) ? 1 : 0
-      return { item, matchTier, indexPenalty }
+      const staticPenalty = isStaticMethod && item.kind === 'method' && item.isStatic === false ? 1 : 0
+      return { item, matchTier, indexPenalty, staticPenalty }
     })
     .sort((a, b) =>
       a.matchTier - b.matchTier ||
       a.indexPenalty - b.indexPenalty ||
       (kindRank[a.item.kind] ?? 9) - (kindRank[b.item.kind] ?? 9) ||
+      a.staticPenalty - b.staticPenalty ||
       a.item.name.length - b.item.name.length ||
       a.item.name.localeCompare(b.item.name)
     )
@@ -1172,10 +1864,18 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
   if (!matches.length) return null
 
   // When typing automatically (without Ctrl+Space), don't hijack Enter if user already finished typing the only exact non-template/non-method match.
+  // For defined symbols of 3+ chars, keep the Split-Doc declaration hint visible in `hintOnly` mode without intercepting Enter!
+  let hintOnly = false
   if (!explicit && prefix) {
     const exact = matches.find((item) => item.name === prefix)
     const hasLongerPrefixMatch = matches.some((item) => item.name !== prefix && item.name.toLowerCase().startsWith(lower))
-    if (exact && !hasLongerPrefixMatch && !exact.liveTemplate && exact.kind !== 'method') return null
+    if (exact && !hasLongerPrefixMatch && !exact.liveTemplate && exact.kind !== 'method') {
+      if (exact.declLine && prefix.length >= 3) {
+        hintOnly = true
+      } else {
+        return null
+      }
+    }
   }
 
   const replaceStart = lineStart + wordStart
@@ -1186,6 +1886,7 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
     replaceEnd,
     prefix,
     explicit,
+    hintOnly,
     items: matches.map((item) => {
       const insertText = item.insertText || item.name
       let nextSource = source.slice(0, replaceStart) + insertText + source.slice(replaceEnd)
@@ -1213,78 +1914,80 @@ export function getJavaParameterInfo(path, source, line, column, { projectClasse
   const caretOffset = lineStart + column
 
   // Walk backwards from caretOffset to find the innermost open '('
-  let depthParen = 0
-  let depthBracket = 0
-  let activeIndex = 0
-  let openParen = -1
-  for (let i = caretOffset - 1; i >= Math.max(0, caretOffset - 600); i--) {
-    const ch = code[i]
-    if (ch === ')') depthParen++
-    else if (ch === '(') {
-      if (depthParen === 0) {
-        openParen = i
-        break
-      }
-      depthParen--
-    } else if (ch === ']') depthBracket++
-    else if (ch === '[') depthBracket = Math.max(0, depthBracket - 1)
-    else if (ch === ',' && depthParen === 0 && depthBracket === 0) activeIndex++
-    else if (ch === ';' || ch === '{' || ch === '}') break
-  }
+  const { openParen, activeIndex } = findEnclosingOpenParen(code, caretOffset)
   if (openParen < 0) return null
 
-  const beforeOpen = code.slice(Math.max(0, openParen - 80), openParen)
-  const callMatch = /(?:([\w$.]+)\s*\.\s*)?([A-Za-z_$][\w$]*)\s*$/.exec(beforeOpen)
+  const declHeader = detectMethodDeclarationHeader(code, openParen)
+  if (declHeader) {
+    const callLine = code.slice(0, openParen).split('\n').length
+    const callHint = extractMethodCallSignatures(path, source, code, declHeader.methodName, callLine)[0]
+    if (!callHint) return null
+    const callLineStart = lines.slice(0, callLine - 1).reduce((offset, row) => offset + row.length + 1, 0)
+    return {
+      methodName: declHeader.methodName,
+      activeIndex,
+      isDeclarationHint: true,
+      inferredFromLine: callHint.callLine,
+      signatures: [{
+        params: callHint.params,
+        returnType: declHeader.returnType || callHint.inferredReturnType || 'void',
+        label: `${declHeader.methodName}(${callHint.paramsStr})`
+      }],
+      line: callLine,
+      offset: Math.max(0, openParen - callLineStart)
+    }
+  }
+
+  const beforeOpen = code.slice(Math.max(0, openParen - 160), openParen)
+  const callMatch = /([A-Za-z_$][\w$]*)(?:\s*<[^;{}()]*>)?\s*$/.exec(beforeOpen)
   if (!callMatch) return null
-  const receiverChain = callMatch[1] ? callMatch[1].replace(/\s+/g, '') : ''
-  const methodName = callMatch[2]
+  const methodName = callMatch[1]
   if (JAVA_KEYWORDS.has(methodName)) return null
+  const beforeMethodName = beforeOpen.slice(0, callMatch.index)
+  const receiverExpr = extractDotReceiverExpr(beforeMethodName)
 
   const signatures = []
+  const seenSig = new Set()
   const addSig = (paramsInput, returnType = 'void') => {
     const params = Array.isArray(paramsInput)
       ? paramsInput.map((p) => String(p).trim()).filter(Boolean)
       : (String(paramsInput || '').trim() ? splitTopLevel(String(paramsInput), ',').map((p) => p.trim()) : [])
+    const label = `${returnType} ${methodName}(${params.join(', ')})`
+    if (seenSig.has(label)) return
+    seenSig.add(label)
     signatures.push({ params, returnType, label: `${methodName}(${params.join(', ')})` })
   }
 
-  if (receiverChain) {
-    if (STATIC_CHAIN_MEMBERS[receiverChain]) {
-      for (const item of STATIC_CHAIN_MEMBERS[receiverChain]) {
-        if (item.name === methodName && item.kind === 'method') {
-          const inner = item.displayText.slice(item.name.length + 1, -1)
-          addSig(inner, item.type)
-        }
+  if (receiverExpr) {
+    const { variables, methods } = extractScopedSymbols(path, source, code, line, caretOffset)
+    const { members, ownerType, staticKey } = resolveReceiverMembers(
+      receiverExpr, path, source, code, line, caretOffset, variables, methods, projectClasses
+    )
+    const baseOwner = ownerType ? ownerType.replace(/<.*$/, '').split('.').at(-1).trim() : ''
+    const overloadKey = staticKey ? `${staticKey}.${methodName}` : baseOwner ? `${baseOwner}.${methodName}` : ''
+    if (overloadKey && OVERLOAD_SIGNATURES[overloadKey]) {
+      for (const ov of OVERLOAD_SIGNATURES[overloadKey]) {
+        addSig(ov.params, substituteGenericType(ownerType, ov.returnType))
       }
-    } else {
-      const { variables } = extractScopedSymbols(path, source, code, line, caretOffset)
-      const recvVar = variables.find((v) => v.name === receiverChain)
-      if (recvVar) {
-        const baseType = recvVar.type.replace(/<.*$/, '').split('.').at(-1).trim()
-        for (const item of TYPE_MEMBERS[baseType] || []) {
-          if (item.name === methodName && item.kind === 'method') {
-            const inner = item.displayText.slice(item.name.length + 1, -1)
-            addSig(inner, item.type)
-          }
-        }
-        const customCls = resolveProjectClass(code, recvVar.type, projectClasses)
-        for (const meth of customCls?.methods || []) {
-          if (meth.name === methodName) addSig(meth.params || '', meth.returnType)
-        }
-      } else {
-        const staticCls = resolveProjectClass(code, receiverChain, projectClasses)
-        for (const meth of staticCls?.methods || []) {
-          if (meth.name === methodName) addSig(meth.params || '', meth.returnType)
-        }
+    }
+    for (const item of members) {
+      if (item.name === methodName && item.kind === 'method') {
+        const inner = (item.displayText || item.detail || '').replace(/^[^()]*\(/, '').replace(/\)(?::.*)?$/, '')
+        addSig(inner, substituteGenericType(ownerType, item.type))
       }
     }
   } else {
-    // Constructor call `new Foo(...)` or local method call `foo(...)`
-    const isNew = new RegExp(`\\bnew\\s+${methodName}\\s*$`).test(beforeOpen)
+    // Constructor call `new Foo(...)` or local/project method call `foo(...)`
+    const isNew = new RegExp(`\\bnew\\s+${methodName}(?:\\s*<[^;{}()]*>)?\\s*$`).test(beforeOpen)
     if (isNew) {
       const cls = resolveProjectClass(code, methodName, projectClasses)
       for (const ctor of cls?.constructors || []) {
         addSig(ctor.params || '', cls.name)
+      }
+      if (CONSTRUCTOR_SIGNATURES[methodName]) {
+        for (const ctor of CONSTRUCTOR_SIGNATURES[methodName]) {
+          addSig(ctor.params, ctor.returnType)
+        }
       }
     } else {
       const outline = javaOutline(path, source)

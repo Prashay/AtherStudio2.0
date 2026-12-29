@@ -24,12 +24,36 @@ function runSetup(cmd, args, cwd) {
   })
 }
 
+function newestMtimeMs(targetPath) {
+  try {
+    const stat = fs.statSync(targetPath)
+    if (!stat.isDirectory()) return stat.mtimeMs
+    let newest = stat.mtimeMs
+    for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue
+      const mtime = newestMtimeMs(path.join(targetPath, entry.name))
+      if (mtime > newest) newest = mtime
+    }
+    return newest
+  } catch {
+    return 0
+  }
+}
+
+function isPulseBuildStale() {
+  const distIndex = path.join(PULSE_DIR, 'dist', 'index.html')
+  if (!fs.existsSync(distIndex)) return true
+  const distMtime = fs.statSync(distIndex).mtimeMs
+  const watchTargets = ['src', 'public', 'index.html', 'package.json', 'vite.config.ts']
+  return watchTargets.some((rel) => newestMtimeMs(path.join(PULSE_DIR, rel)) > distMtime)
+}
+
 async function ensureInstalled(desktop) {
   const install = (directory) => runSetup(npmCmd, ['ci', '--no-audit', '--no-fund', '--fetch-retries=1', '--fetch-timeout=30000'], directory)
   const jobs = []
   if (!fs.existsSync(path.join(BACKEND_DIR, 'node_modules', 'express', 'package.json'))) jobs.push(install(BACKEND_DIR))
   if (!fs.existsSync(path.join(FRONTEND_DIR, 'node_modules', 'vite', 'package.json'))) jobs.push(install(FRONTEND_DIR))
-  if (desktop && !fs.existsSync(path.join(PULSE_DIR, 'dist', 'index.html'))) {
+  if (desktop && isPulseBuildStale()) {
     jobs.push((async () => {
       if (!fs.existsSync(path.join(PULSE_DIR, 'node_modules', 'vite', 'package.json'))) await install(PULSE_DIR)
       await runSetup(npmCmd, ['run', 'build'], PULSE_DIR)

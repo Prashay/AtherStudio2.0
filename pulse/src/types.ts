@@ -263,10 +263,19 @@ export function snapshotToRequest(
 export interface IdeTheme {
   pulseTheme?: string;
   ideTheme?: string;
+  themeAccent?: string;
   accent?: string;
   accentInk?: string;
+  bg?: string;
+  surface?: string;
+  card?: string;
+  text?: string;
+  muted?: string;
   font?: string;
   mono?: string;
+  ambientGlass?: string;
+  ambientBackdrop?: string;
+  ambientOpacity?: string;
 }
 
 export interface PulseSettingsPatch {

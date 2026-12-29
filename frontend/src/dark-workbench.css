@@ -98,7 +98,7 @@
   border-color: var(--line);
 }
 .app.intellij-workbench :is(input, textarea)::placeholder { color: #b8ada5; }
-.app.intellij-workbench :is(button, input, textarea, select, summary):focus-visible {
+.app.intellij-workbench :is(button, input, textarea:not(.editor), select, summary):focus-visible {
   outline: 2px solid var(--glass-action);
   outline-offset: 2px;
 }
@@ -115,6 +115,14 @@
 @media (min-width: 1181px) {
   .app.intellij-workbench .shell { gap: 6px; }
   .app.intellij-workbench .maven-panel { margin: 0 37px; overflow: visible; }
+}
+@media (max-width: 1180px) {
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .project-switcher > summary {
+    max-width: 110px;
+  }
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .modes button {
+    padding: 0 9px;
+  }
 }
 @media (max-width: 860px) {
   .app.intellij-workbench .dock { background: #282120; border-color: var(--line); }
@@ -1809,7 +1817,7 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
   transform: translateY(-1px); box-shadow: 0 0 16px color-mix(in srgb, var(--ui-accent) 30%, transparent);
 }
 @keyframes mono-sheen { 0%, 55% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
-:root[data-workbench-theme^="mono-"] .app.intellij-workbench :is(input, textarea, select):focus-visible {
+:root[data-workbench-theme^="mono-"] .app.intellij-workbench :is(input, textarea:not(.editor), select):focus-visible {
   border-color: var(--mono-edge-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-text) 8%, transparent); outline: none;
 }
 
@@ -2281,7 +2289,7 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
   border-color: var(--craft-accent-hover);
 }
 
-:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(input, textarea, select):focus-visible {
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(input, textarea:not(.editor), select):focus-visible {
   border-color: var(--craft-hairline-strong);
   box-shadow: 0 0 0 3px var(--craft-focus-ring);
   outline: none;
@@ -3036,8 +3044,8 @@ dialog.ide-widgets-dialog::backdrop {
   background: rgba(4, 4, 6, 0.64) !important;
 }
 :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .code-gutter {
-  background: rgba(8, 8, 10, 0.6) !important;
-  border-right: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(8, 8, 10, 0.55) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
   color: #8c919b;
 }
 :root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.side-head, .stage-head, .chat-head, .editor-bar, .editor-breadcrumbs, .workbench-status, .vcs-bottom-header, .maven-tool-window > header) {
@@ -3355,6 +3363,221 @@ dialog.ide-widgets-dialog::backdrop {
 }
 :root[data-workbench-theme="winter-dark"] :is(.tree-ts-mark, .intellij-class-badge, .java-run-config-dialog button.primary, .pop-choice-check, .pop-btn.primary, .modal button.primary, .settings-panel-card button.primary) {
   color: #070709 !important;
+}
+
+/* Option 1 · Obsidian Frost Dock (Winter Dark Topbar, Capsules, Icons & Menu Bar) */
+.topbar-frost-dock,
+.topbar-icon-dock {
+  display: contents;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar {
+  gap: 8px;
+  padding: 0 10px;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 2px;
+  padding: 2px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .project-switcher > summary {
+  max-width: 150px;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .workbench-menu-toggle,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .project-switcher > summary,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .vcs-topbar-trigger {
+  height: 24px;
+  min-height: 24px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 7px;
+  padding: 0 8px;
+  color: #e4e4e7;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .workbench-menu-toggle {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock :is(.workbench-menu-toggle, .project-switcher > summary, .vcs-topbar-trigger):hover,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .workbench-menu-toggle[aria-expanded="true"],
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .project-switcher[open] > summary,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .vcs-topbar-trigger.open {
+  background: rgba(255, 255, 255, 0.13) !important;
+  color: #ffffff !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .vcs-topbar-widget {
+  padding-left: 3px;
+  margin-left: 1px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .vcs-topbar-dirty-dot {
+  background: #ffffff;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .modes {
+  background: rgba(255, 255, 255, 0.045) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px !important;
+  padding: 2px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .modes button {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 999px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: #a1a1aa !important;
+  font-size: 12px;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .modes button:hover:not(.on) {
+  color: #ffffff !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .modes button.on {
+  background: #ffffff !important;
+  color: #070709 !important;
+  font-weight: 600 !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar .launch-selector {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 2px 4px;
+  gap: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar .launch-selector select {
+  height: 24px;
+  min-height: 24px;
+  min-width: 82px;
+  max-width: 155px;
+  flex: 0 0 auto;
+  border: 0 !important;
+  background-color: transparent !important;
+  color: #f4f4f6;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar .launch-selector select:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .launch-selector .run-toggle {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .top-actions button.ghost.workbench-command-trigger {
+  height: 30px;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.045) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .top-actions button.ghost.workbench-command-trigger:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .command-trigger-kbd {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #d4d4d8;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock :is(.model-btn, .chip, .tokens-btn, .history-btn, .settings-overflow > summary) {
+  width: 26px !important;
+  min-width: 26px !important;
+  height: 24px !important;
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #d4d4d8;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock :is(.model-btn, .tokens-btn, .history-btn, .pane-btn, .settings-overflow > summary):hover,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock .model-btn[aria-expanded="true"],
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock .settings-overflow[open] > summary {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock .pane-btn {
+  height: 24px !important;
+  padding: 0 8px !important;
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 11.5px;
+  color: #d4d4d8;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock .chip {
+  color: #a1a1aa;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-menu-bar {
+  margin-top: 6px;
+  padding: 4px !important;
+  gap: 2px;
+  border-radius: 12px !important;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.08) 0%, rgba(11, 12, 16, 0.92) 48%),
+    rgba(9, 10, 13, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+  backdrop-filter: blur(28px) !important;
+  -webkit-backdrop-filter: blur(28px) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-menu-group > button {
+  height: 26px;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 0 !important;
+  font-size: 12px;
+  color: #d4d4d8;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-menu-group > button:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-menu-group > button[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.15) !important;
+  color: #ffffff !important;
+  font-weight: 500;
+  box-shadow: inset 0 -1.5px 0 #ffffff !important;
+}
+@media (max-width: 1180px) {
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock .project-switcher > summary {
+    max-width: 110px;
+  }
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .modes button {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 860px) {
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-frost-dock,
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar-icon-dock {
+    display: contents;
+  }
 }
 :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-symbol {
   border-color: rgba(255, 255, 255, 0.34) !important;

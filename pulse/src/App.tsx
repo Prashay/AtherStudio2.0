@@ -104,6 +104,9 @@ function findPath(nodes: TreeNode[], id: string, acc: string[]): string[] | null
 // Dashboard panels per IDE theme (see overviewStyle below).
 const IDE_OVERVIEW: Record<string, "glass" | "pearl" | "graphite" | "combined" | undefined> = {
   glass: "glass",
+  "winter-dark": "combined",
+  raycast: "graphite",
+  linear: "graphite",
   "mono-graphite": "graphite",
   "mono-slate": "pearl",
   "mono-stone": "glass",
@@ -519,7 +522,11 @@ export default function App({ initialData }: { initialData: AppData }) {
     const accentVars = ["--accent", "--accent-2", "--accent-soft", "--border-focus", "--accent-gradient", "--accent-ink"];
     if (!ide || !followIdeRef.current) {
       root.removeAttribute("data-ide-theme");
+      root.removeAttribute("data-ide-accent");
       root.removeAttribute("data-ide-synced");
+      root.removeAttribute("data-ambient-glass");
+      root.removeAttribute("data-ambient-backdrop");
+      root.style.removeProperty("--ambient-glass-opacity");
       accentVars.forEach((name) => root.style.removeProperty(name));
       root.style.removeProperty("--ide-font");
       root.setAttribute("data-theme", theme);
@@ -527,6 +534,15 @@ export default function App({ initialData }: { initialData: AppData }) {
     }
     const safe = (v?: string) => (v && !/[;{}<>]/.test(v) ? v : "");
     if (ide.ideTheme && /^[\w-]+$/.test(ide.ideTheme)) root.setAttribute("data-ide-theme", ide.ideTheme);
+    if (ide.themeAccent && /^[\w-]+$/.test(ide.themeAccent)) root.setAttribute("data-ide-accent", ide.themeAccent);
+    else root.removeAttribute("data-ide-accent");
+    if (ide.ambientGlass === "on" || ide.ambientGlass === "off") root.setAttribute("data-ambient-glass", ide.ambientGlass);
+    else root.removeAttribute("data-ambient-glass");
+    if (ide.ambientBackdrop === "focus-leopard" || ide.ambientBackdrop === "obsidian-wave") root.setAttribute("data-ambient-backdrop", ide.ambientBackdrop);
+    else root.removeAttribute("data-ambient-backdrop");
+    const op = Number(ide.ambientOpacity);
+    if (Number.isFinite(op)) root.style.setProperty("--ambient-glass-opacity", String(Math.min(0.32, Math.max(0.03, op))));
+    else root.style.removeProperty("--ambient-glass-opacity");
     const look = THEME_PRESETS.find((preset) => preset.id === ide.pulseTheme)?.id;
     if (look) root.setAttribute("data-theme", look);
     const accent = safe(ide.accent);
@@ -1972,7 +1988,7 @@ export default function App({ initialData }: { initialData: AppData }) {
                 ? IDE_OVERVIEW[ideThemeName]
                 : theme === "glass" || theme === "pearl" || theme === "graphite" ? theme : undefined
             }
-            monoTone={embeddedInIde && followIde && Boolean(ideThemeName?.startsWith("mono-"))}
+            monoTone={embeddedInIde && followIde && Boolean(ideThemeName && (ideThemeName.startsWith("mono-") || ideThemeName === "winter-dark"))}
             collections={data.collections}
             environments={data.environments}
             activeEnvId={data.activeEnvId}
