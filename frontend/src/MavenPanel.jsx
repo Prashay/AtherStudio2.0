@@ -286,7 +286,10 @@ export default function MavenPanel({
   const handledLaunch = useRef(null)
   useEffect(() => {
     if (!launchRequest || handledLaunch.current === launchRequest) return
-    if (launchRequest.goal === 'application' && !applications.some(({ path }) => path === launchRequest.application)) return
+    if (launchRequest.goal === 'application' && !applications.some(({ path }) => path === launchRequest.application)) {
+      setStatus('Waiting for the main class to be detected…')
+      return
+    }
     handledLaunch.current = launchRequest
     onLaunchHandled((pending) => pending === launchRequest ? null : pending)
     setGoal(launchRequest.goal)
@@ -300,7 +303,21 @@ export default function MavenPanel({
     const runTarget = application ? applications.find(({ path }) => path === application) : target
     const runConfig = configuration || { ...defaults, ...configs[runTarget?.path] }
     const runPom = modulePom || (applicationRun ? runTarget?.pom : pom)
-    if (!project || (applicationRun ? !runTarget : !runPom) || request.current) return
+    // Say why nothing ran instead of leaving an empty console.
+    const blocked = !project
+      ? 'Run needs a project opened from disk (Open Project / Folder). Files opened in the browser or imported cannot be run.'
+      : request.current
+        ? 'A run is already in progress. Stop it first, then run again.'
+        : applicationRun && !runTarget
+          ? 'No Java main class found. Save the file and make sure it has public static void main(String[] args).'
+          : !applicationRun && !runPom
+            ? 'No pom.xml found in this project.'
+            : ''
+    if (blocked) {
+      setStatus(blocked)
+      if (!request.current) setOutput(blocked + '\n')
+      return
+    }
     setSession(debug ? 'Debug' : applicationRun ? 'Run' : 'Build')
     setOutput('')
     setEvaluation(null)
@@ -425,6 +442,7 @@ export default function MavenPanel({
           if (event.type === 'debug-error') append(event.message + '\n')
           if (event.type === 'exit') {
             finished = true
+            append(`\nProcess finished with exit code ${event.code ?? 'unknown'}\n`)
             if (debug) { setInspection(null); setDebugView('console') }
             setStatus(event.code === 0 ? 'Finished successfully' : `Failed (exit ${event.code ?? 'unknown'})`)
           }

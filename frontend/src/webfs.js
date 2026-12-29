@@ -89,41 +89,55 @@ export async function writeFileToHandle(dirHandle, relPath, content) {
   return { ok: true, path: relPath }
 }
 
-export async function searchInHandle(dirHandle, query, maxHits = 40) {
-  const needle = query.toLowerCase()
-  const hits = []
+export async function searchInHandle(dirHandle, query, maxHits = 60) {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return []
+  const fileHits = []
+  const contentHits = []
 
   async function walk(handle, relPath) {
-    if (hits.length >= maxHits) return
+    if (fileHits.length + contentHits.length >= maxHits) return
     for await (const entry of handle.values()) {
-      if (hits.length >= maxHits) break
+      if (fileHits.length + contentHits.length >= maxHits) break
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith('.')) continue
       const childRel = relPath ? `${relPath}/${entry.name}` : entry.name
       if (entry.kind === 'directory') {
         await walk(entry, childRel)
       } else if (entry.kind === 'file') {
-        try {
-          const file = await entry.getFile()
-          if (file.size > 500000) continue
-          const text = await file.text()
-          const lines = text.split('\n')
-          for (let i = 0; i < lines.length; i++) {
-            if (lines[i].toLowerCase().includes(needle)) {
-              hits.push({
-                path: childRel,
-                line: i + 1,
-                preview: lines[i].trim().slice(0, 160)
-              })
-              if (hits.length >= maxHits) break
+        if (entry.name.toLowerCase().includes(needle) || childRel.toLowerCase().includes(needle)) {
+          fileHits.push({
+            type: 'file',
+            path: childRel,
+            name: entry.name,
+            line: 1,
+            preview: relPath || 'Project root'
+          })
+        }
+        if (needle.length >= 2 && contentHits.length < 40) {
+          try {
+            const file = await entry.getFile()
+            if (file.size > 500000) continue
+            const text = await file.text()
+            const lines = text.split('\n')
+            for (let i = 0; i < lines.length; i++) {
+              if (lines[i].toLowerCase().includes(needle)) {
+                contentHits.push({
+                  type: 'content',
+                  path: childRel,
+                  line: i + 1,
+                  preview: lines[i].trim().slice(0, 160)
+                })
+                if (contentHits.length >= 40) break
+              }
             }
-          }
-        } catch {}
+          } catch {}
+        }
       }
     }
   }
 
   await walk(dirHandle, '')
-  return hits
+  return [...fileHits, ...contentHits].slice(0, maxHits)
 }
 
 // Fallback Virtual Workspace for browsers without File System Access API

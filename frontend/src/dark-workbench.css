@@ -589,12 +589,20 @@
 }
 .app.intellij-workbench .topbar .launch-selector select {
   appearance: none;
-  min-height: 30px;
-  padding: 4px 30px 4px 10px;
-  background:
-    linear-gradient(45deg, transparent 49%, var(--muted) 51%) right 14px center / 4px 4px no-repeat,
-    linear-gradient(135deg, var(--muted) 49%, transparent 51%) right 10px center / 4px 4px no-repeat,
-    var(--glass-field);
+  min-height: 28px;
+  max-width: 180px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 28px 4px 10px;
+  background-color: var(--glass-field);
+  background-image:
+    linear-gradient(45deg, transparent 49%, var(--muted) 51%),
+    linear-gradient(135deg, var(--muted) 49%, transparent 51%);
+  background-position: right 14px center, right 10px center;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -612,11 +620,56 @@
   .app.intellij-workbench .topbar .launch-selector select::picker(select) {
     appearance: base-select;
   }
-  .app.intellij-workbench .topbar .launch-selector select::picker-icon { display: none; }
+  .app.intellij-workbench .topbar .launch-selector select {
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background-image: none;
+    overflow: hidden;
+  }
+  @media (min-width: 861px) {
+    .app.intellij-workbench .topbar .launch-selector select { display: inline-flex; }
+  }
+  .app.intellij-workbench .topbar .launch-selector select > button {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: inherit;
+    transition: none;
+    transform: none;
+  }
+  .app.intellij-workbench .topbar .launch-selector select selectedcontent,
+  .app.intellij-workbench .topbar .launch-selector select .launch-selected-label {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .app.intellij-workbench .topbar .launch-selector select::picker-icon {
+    display: block;
+    flex: none;
+    color: var(--muted);
+    font-size: 10px;
+    transition: transform .15s ease;
+  }
+  .app.intellij-workbench .topbar .launch-selector select:open::picker-icon {
+    transform: rotate(180deg);
+  }
   .app.intellij-workbench .topbar .launch-selector select::picker(select) {
     margin-top: 6px;
     padding: 5px;
     min-width: max(180px, anchor-size(width));
+    max-width: min(420px, 90vw);
     max-height: min(320px, 60vh);
     overflow: auto;
     background: var(--glass-popover);
@@ -851,7 +904,8 @@ dialog.pop::backdrop { background: #0c0807a8; backdrop-filter: blur(6px); animat
 .app.intellij-workbench .launch-selector .run-toggle:first-of-type:hover:not(:disabled) { background: #6fd08a24; }
 .app.intellij-workbench .launch-selector .stop-toggle { color: #f2777c; }
 .app.intellij-workbench .launch-selector .run-toggle:last-of-type { color: var(--muted); }
-.app.intellij-workbench .topbar .launch-selector select { border-color: transparent; background-color: transparent; }
+.app.intellij-workbench .topbar .launch-selector select { border: 0; background-color: transparent; box-shadow: none; }
+.app.intellij-workbench .topbar .launch-selector select:hover { border: 0; background-color: #ffffff14; }
 
 /* Top bar icon buttons: same size and hover everywhere */
 .app.intellij-workbench .top-actions :is(.workbench-icon-button, .history-btn, .settings-overflow > summary) {
@@ -916,6 +970,7 @@ dialog.pop::backdrop { background: #0c0807a8; backdrop-filter: blur(6px); animat
 :is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .app.intellij-workbench .workbench-strip button:hover { color: #1d1d1f; background: #0000000f; }
 :is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .app.intellij-workbench .side-head-actions > button.ghost.tiny { color: #4a4a4f; }
 :is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .app.intellij-workbench .topbar .launch-selector { background: #0000000a; border-color: #00000014; }
+:is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .app.intellij-workbench .topbar .launch-selector select:hover { background-color: #0000000d; }
 :is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .app.intellij-workbench kbd { color: var(--paper); background: #fff; border-color: #00000024; box-shadow: 0 1px 0 #0000001a; }
 :is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .app.intellij-workbench .modes { background: #0000000d; border-color: #00000014; }
 :is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .app.intellij-workbench .modes button { color: #4a4a4f; background: transparent; }
@@ -936,7 +991,7 @@ dialog.pop::backdrop { background: #0c0807a8; backdrop-filter: blur(6px); animat
 .terminal-xterm-host { position: absolute; inset: 6px 4px 4px 12px; }
 .terminal-xterm-host[hidden] { display: none; }
 .terminal-xterm-host .xterm { height: 100%; }
-.terminal-xterm-host .xterm-viewport { background: transparent !important; scrollbar-width: thin; scrollbar-color: #ffffff2e transparent; }
+.terminal-xterm-host .xterm-viewport { background: transparent !important; scrollbar-width: none; }
 .terminal-xterm-host .xterm-screen { padding-bottom: 2px; }
 .terminal-error { display: flex; align-items: center; gap: 8px; padding: 12px; color: #ffb4ab; }
 .terminal-tab { display: inline-flex; align-items: center; gap: 6px; }
@@ -946,7 +1001,7 @@ dialog.pop::backdrop { background: #0c0807a8; backdrop-filter: blur(6px); animat
 .vcs-header-title { display: inline-flex; align-items: center; gap: 6px; }
 .terminal-mode-tag { padding: 1px 7px; border-radius: 999px; font-size: 11px; color: var(--muted); background: #ffffff0f; }
 :is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .terminal-body.xterm-body { background: #ffffffd9; }
-:is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .terminal-xterm-host .xterm-viewport { scrollbar-color: #0000002e transparent; }
+:is([data-workbench-theme="light"], [data-workbench-theme="pearl"]) .terminal-xterm-host .xterm-viewport { scrollbar-width: none; }
 
 /* ───────── AI model menu ───────── */
 .model-menu {
@@ -962,7 +1017,7 @@ dialog.pop::backdrop { background: #0c0807a8; backdrop-filter: blur(6px); animat
 .pop-badge.small { width: 32px; height: 32px; border-radius: 10px; }
 .model-menu-head .pop-titles strong { font-size: 14px; }
 .model-menu-head .pop-titles small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-menu-scroll { overflow-y: auto; padding: 0 6px 6px; scrollbar-width: thin; scrollbar-color: #ffffff26 transparent; }
+.model-menu-scroll { overflow-y: auto; padding: 0 6px 6px; scrollbar-width: none; }
 .model-group { padding: 6px 0 2px; }
 .model-group + .model-group { border-top: 1px solid #ffffff10; margin-top: 2px; }
 .model-group-head { display: flex; align-items: center; gap: 7px; padding: 4px 6px 6px; }
@@ -1039,12 +1094,13 @@ dialog.pop::backdrop { background: #0c0807a8; backdrop-filter: blur(6px); animat
 [data-workbench-theme="liquid"] .app.intellij-workbench .terminal-body.xterm-body { background: rgba(10, 10, 12, 0.35); }
 
 /* Controls: pill buttons, frosted fields */
-[data-workbench-theme="liquid"] .app.intellij-workbench :is(.ghost, .model-btn, .workbench-menu-toggle, .launch-selector select, .project-switcher > summary) {
+[data-workbench-theme="liquid"] .app.intellij-workbench :is(.ghost:not(.run-toggle), .model-btn, .workbench-menu-toggle, .launch-selector, .project-switcher > summary) {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   color: var(--paper);
 }
+[data-workbench-theme="liquid"] .app.intellij-workbench .topbar .launch-selector select { color: var(--paper); }
 [data-workbench-theme="liquid"] .app.intellij-workbench :is(.ghost, .model-btn, .workbench-menu-toggle):hover { background: rgba(255, 255, 255, 0.13); }
 [data-workbench-theme="liquid"] .app.intellij-workbench .primary {
   color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--ui-accent) 85%, white), var(--ui-accent));
@@ -1105,9 +1161,9 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
 .workbench-menu-items, .project-context-menu, .toolbar-popover > div, .project-view-popup, .search-everywhere { font-family: var(--ui-font); }
 .app.intellij-workbench { --sans: var(--ui-font); }
 
-/* Popups take the active workbench theme's colours (Frenky Orange keeps its warm glass, Liquid has its own rules) */
-:root[data-workbench-theme]:not([data-workbench-theme="frenky-orange"]):not([data-workbench-theme="liquid"]) :is(dialog.pop, .model-menu),
-:root[data-workbench-theme]:not([data-workbench-theme="frenky-orange"]):not([data-workbench-theme="liquid"]) :is(body, .app.intellij-workbench) :is(.modal, .settings-panel-card, .history-modal, .token-guide-modal, .java-config-dialog) {
+/* Popups take the active workbench theme's colours (Frenky Orange keeps its warm glass, Liquid/Raycast/Linear have their own rules) */
+:root[data-workbench-theme]:not([data-workbench-theme="frenky-orange"]):not([data-workbench-theme="liquid"]):not([data-workbench-theme="raycast"]):not([data-workbench-theme="linear"]) :is(dialog.pop, .model-menu),
+:root[data-workbench-theme]:not([data-workbench-theme="frenky-orange"]):not([data-workbench-theme="liquid"]):not([data-workbench-theme="raycast"]):not([data-workbench-theme="linear"]) :is(body, .app.intellij-workbench) :is(.modal, .settings-panel-card, .history-modal, .token-guide-modal, .java-config-dialog) {
   --paper: var(--theme-text);
   --muted: var(--theme-muted);
   color: var(--theme-text);
@@ -1177,6 +1233,11 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
 .settings-switch:checked { background: var(--ui-accent); }
 .settings-switch:checked::after { transform: translateX(16px); }
 .settings-switch:focus-visible { outline: 2px solid color-mix(in srgb, var(--ui-accent) 60%, transparent); outline-offset: 2px; }
+.workspace-view-row { padding: 8px 0; }
+.workspace-view-row + .workspace-view-row { border-top: 1px solid color-mix(in srgb, var(--paper, #fff) 8%, transparent); }
+.workspace-view-row .field-desc { margin: 0; }
+.workspace-view-row.is-locked { cursor: not-allowed; }
+.workspace-view-row.is-locked .settings-switch { opacity: .55; cursor: not-allowed; }
 .studio-font-row { display: flex; gap: 8px; align-items: center; }
 .studio-font-row .settings-select { flex: 1; min-width: 0; }
 .studio-stepper { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--paper, #fff) 14%, transparent); }
@@ -1198,6 +1259,8 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
   background: #fff !important; box-shadow: 0 1px 3px #0006; transition: transform .18s; border: 0 !important;
 }
 :is(.settings-panel-card, .app.intellij-workbench .settings-panel-card) input.settings-switch[type="checkbox"]:checked::after { transform: translateX(16px) !important; }
+/* Knob takes the accent's ink colour when on, so it stays visible on light accents (mono themes). */
+:is(.settings-panel-card, .app.intellij-workbench .settings-panel-card) input.settings-switch[type="checkbox"]:checked::after { background: var(--ui-accent-ink, #fff) !important; box-shadow: none; }
 
 /* ═════════ Modern Agent / AI chat panel ═════════ */
 .app.intellij-workbench .chat {
@@ -1208,7 +1271,7 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
 }
 .app.intellij-workbench .chat .chat-head { height: 44px; padding: 0 10px 0 14px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--paper); }
 .app.intellij-workbench .chat .chat-head button { height: 26px; padding: 0 8px; font-size: 11.5px; border-radius: 8px; }
-.app.intellij-workbench .chat .messages { padding: 14px 14px 8px; gap: 14px; scrollbar-width: thin; scrollbar-color: var(--chat-line) transparent; }
+.app.intellij-workbench .chat .messages { padding: 14px 14px 8px; gap: 14px; scrollbar-width: none; }
 
 /* Empty state */
 .app.intellij-workbench .chat .chat-empty-guide { padding: 28px 8px 8px; gap: 6px; }
@@ -1494,10 +1557,12 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
 }
 
 /* Controls */
-:root[data-workbench-theme^="mono-"] .app.intellij-workbench :is(.ghost, .model-btn, .workbench-menu-toggle, .launch-selector select, .project-switcher > summary) {
+:root[data-workbench-theme^="mono-"] .app.intellij-workbench :is(.ghost:not(.run-toggle), .model-btn, .workbench-menu-toggle, .launch-selector, .project-switcher > summary) {
   background: color-mix(in srgb, var(--theme-text) 4%, transparent); border: 1px solid var(--mono-edge); color: var(--paper);
   transition: background .18s, border-color .18s;
 }
+:root[data-workbench-theme^="mono-"] .app.intellij-workbench .topbar .launch-selector select { color: var(--paper); }
+:root[data-workbench-theme^="mono-"] .app.intellij-workbench .topbar .launch-selector select:hover { background-color: color-mix(in srgb, var(--theme-text) 8%, transparent); }
 :root[data-workbench-theme^="mono-"] .app.intellij-workbench :is(.ghost, .model-btn, .workbench-menu-toggle):hover {
   background: color-mix(in srgb, var(--theme-text) 9%, transparent); border-color: var(--mono-edge-strong);
 }
@@ -1585,4 +1650,1349 @@ body, dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-
   :root[data-workbench-theme^="mono-"] .app.intellij-workbench .stage::after { animation: none; opacity: .5; }
   :root[data-workbench-theme^="mono-"] .app.intellij-workbench :is(.stage, .chat)::before { display: none; }
   :root[data-workbench-theme^="mono-"] .app.intellij-workbench .tree-item:hover:not(.on) { transform: none; }
+}
+/* ═════════ Topbar Command Trigger & Modernized Search Everywhere ═════════ */
+.app.intellij-workbench .top-actions button.ghost.workbench-command-trigger {
+  gap: 6px;
+}
+.command-trigger-label,
+.command-trigger-kbd {
+  display: none;
+}
+@media (min-width: 1080px) {
+  .app.intellij-workbench .top-actions button.ghost.workbench-command-trigger {
+    width: auto;
+    min-width: 138px;
+    padding: 0 8px 0 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .command-trigger-label {
+    display: inline;
+    flex: 1;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .command-trigger-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid color-mix(in srgb, var(--paper) 14%, transparent);
+    background: color-mix(in srgb, var(--paper) 6%, transparent);
+    color: var(--muted);
+    font: 500 10px/1 var(--ui-mono, monospace);
+    box-shadow: none;
+  }
+}
+
+.search-everywhere-dialog {
+  margin: auto;
+  padding: 0;
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(560px, calc(100dvh - 48px));
+  overflow: hidden;
+  border-radius: 14px;
+}
+.search-everywhere-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.search-everywhere-dialog:modal {
+  overscroll-behavior: contain;
+}
+.search-everywhere-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.search-everywhere-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.search-everywhere-glyph {
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+}
+.search-everywhere-input-row input {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 2px 0;
+  font-size: 14px;
+  color: var(--paper);
+}
+.search-everywhere-input-row input:focus,
+.search-everywhere-input-row input:focus-visible {
+  outline: none;
+}
+.search-everywhere-esc {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.search-everywhere-esc kbd,
+.search-everywhere-foot kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--paper) 14%, transparent);
+  background: color-mix(in srgb, var(--paper) 7%, transparent);
+  color: var(--muted);
+  font: 500 10.5px/1 var(--ui-mono, monospace);
+  box-shadow: none;
+}
+.search-everywhere-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 4px;
+}
+.search-everywhere-tab {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px/1.3 var(--ui-font, sans-serif);
+  cursor: pointer;
+}
+.search-everywhere-tab:hover {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--paper) 6%, transparent);
+}
+.search-everywhere-tab.is-active {
+  color: var(--paper);
+  background: var(--glass-selection);
+  border-color: var(--glass-edge);
+}
+.search-everywhere-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px 8px;
+  overflow: auto;
+}
+.search-everywhere-list li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.search-everywhere-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.search-everywhere-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-everywhere-kind {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 500 10.5px/1.2 var(--ui-font, sans-serif);
+  letter-spacing: .02em;
+}
+.search-everywhere-kind.is-file {
+  color: #57c1ff;
+  background: rgba(87, 193, 255, 0.14);
+}
+.search-everywhere-kind.is-action {
+  color: #ffc533;
+  background: rgba(255, 197, 51, 0.14);
+}
+.search-everywhere-empty {
+  padding: 20px 16px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.search-everywhere-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.search-everywhere-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ═════════ Craft Dark Themes: Raycast Command & Linear Craft ═════════
+   Parameterized stepped-dark surface ladder with crisp 1px hairlines and zero drop-shadow/blur clutter. */
+[data-workbench-theme="raycast"] {
+  --craft-canvas: #07080a;
+  --craft-surface: #0d0d0d;
+  --craft-elevated: #101111;
+  --craft-card: #121212;
+  --craft-selection: #18191a;
+  --craft-hairline: #242728;
+  --craft-hairline-soft: rgba(255, 255, 255, 0.08);
+  --craft-hairline-strong: rgba(255, 255, 255, 0.16);
+  --craft-ink: #f4f4f6;
+  --craft-ink-muted: #cdcdcd;
+  --craft-muted: #9c9c9d;
+  --craft-ash: #6a6b6c;
+  --craft-accent: #ffffff;
+  --craft-accent-hover: #e8e8e8;
+  --craft-accent-ink: #000000;
+  --craft-green: #59d499;
+  --craft-red: #ff6161;
+  --craft-topbar-shadow: inset 0 1px 0 rgba(255, 87, 87, 0.45);
+  --craft-focus-ring: rgba(255, 255, 255, 0.08);
+  --craft-syn-kw: #ff6161;
+  --craft-syn-type: #57c1ff;
+  --craft-syn-fn: #ffc533;
+  --craft-syn-str: #59d499;
+  --craft-syn-com: #6a6b6c;
+  --craft-syn-lit: #d3d3d4;
+  --craft-syn-prop: #cdcdcd;
+
+  --theme-bg: #07080a;
+  --theme-side: #0d0d0d;
+  --theme-card: #121212;
+  --theme-text: #f4f4f6;
+  --theme-muted: #9c9c9d;
+  --theme-accent: #ffffff;
+  --theme-accent-ink: #000000;
+  --theme-tint: transparent;
+  --theme-wallpaper: none;
+  --ui-font: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+[data-workbench-theme="linear"] {
+  --craft-canvas: #010102;
+  --craft-surface: #0f1011;
+  --craft-elevated: #141516;
+  --craft-card: #18191a;
+  --craft-selection: #191a1b;
+  --craft-hairline: #23252a;
+  --craft-hairline-soft: #23252a;
+  --craft-hairline-strong: #34343a;
+  --craft-ink: #f7f8f8;
+  --craft-ink-muted: #d0d6e0;
+  --craft-muted: #8a8f98;
+  --craft-ash: #62666d;
+  --craft-accent: #5e6ad2;
+  --craft-accent-hover: #828fff;
+  --craft-accent-ink: #ffffff;
+  --craft-green: #27a644;
+  --craft-red: #e5484d;
+  --craft-topbar-shadow: none;
+  --craft-focus-ring: rgba(94, 106, 210, 0.22);
+  --craft-syn-kw: #828fff;
+  --craft-syn-type: #d0d6e0;
+  --craft-syn-fn: #f7f8f8;
+  --craft-syn-str: #5fd37d;
+  --craft-syn-com: #62666d;
+  --craft-syn-lit: #a5b4fc;
+  --craft-syn-prop: #9fb1d1;
+
+  --theme-bg: #010102;
+  --theme-side: #0f1011;
+  --theme-card: #18191a;
+  --theme-text: #f7f8f8;
+  --theme-muted: #8a8f98;
+  --theme-accent: #5e6ad2;
+  --theme-accent-ink: #ffffff;
+  --theme-tint: transparent;
+  --theme-wallpaper: none;
+  --ui-font: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench.app {
+  background: var(--craft-canvas);
+  --paper: var(--craft-ink);
+  --muted: var(--craft-muted);
+  --ink: var(--craft-canvas);
+  --panel: var(--craft-surface);
+  --panel-2: var(--craft-card);
+  --line: var(--craft-hairline);
+  --glass-panel: var(--craft-surface);
+  --glass-header: var(--craft-surface);
+  --glass-field: var(--craft-elevated);
+  --glass-popover: var(--craft-surface);
+  --glass-selection: var(--craft-selection);
+  --glass-edge: var(--craft-hairline-strong);
+  --glass-action: var(--custom-accent, var(--craft-accent));
+  --glass-action-ink: var(--custom-accent-ink, var(--craft-accent-ink));
+  --glass-control-radius: 8px;
+}
+:root[data-workbench-theme="raycast"] .app.intellij-workbench.app {
+  font-feature-settings: "calt", "kern", "liga", "ss03";
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench::before {
+  display: none;
+}
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .topbar {
+  background: var(--craft-canvas) !important;
+  border-bottom: 1px solid var(--craft-hairline);
+  box-shadow: var(--craft-topbar-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(.side, .chat, .stage, .maven-tool-window, .maven-panel, .structure-tool) {
+  background: var(--craft-surface) !important;
+  border-color: var(--craft-hairline) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .stage {
+  background: var(--craft-canvas) !important;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(.code-editor, .code-gutter, .terminal-body.xterm-body) {
+  background: var(--craft-canvas) !important;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(.side-head, .stage-head, .chat-head, .editor-bar, .vcs-bottom-header, .maven-tool-window > header) {
+  background: var(--craft-surface) !important;
+  border-color: var(--craft-hairline) !important;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .workbench-status {
+  background: var(--craft-canvas);
+  border-top: 1px solid var(--craft-hairline);
+  color: var(--craft-ash);
+}
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .modes {
+  background: var(--craft-surface);
+  border: 1px solid var(--craft-hairline);
+  border-radius: 999px;
+  padding: 2px;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .modes button {
+  border-radius: 999px;
+  border: 0;
+  color: var(--craft-ink-muted);
+  background: transparent;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .modes button.on {
+  color: var(--craft-ink);
+  background: var(--craft-elevated);
+  box-shadow: inset 0 0 0 1px var(--craft-hairline-soft);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(.ghost:not(.run-toggle), .model-btn, .workbench-menu-toggle, .launch-selector, .project-switcher > summary) {
+  background: var(--craft-elevated);
+  border: 1px solid var(--craft-hairline);
+  color: var(--craft-ink);
+  box-shadow: none;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(.ghost:not(.run-toggle), .model-btn, .workbench-menu-toggle, .project-switcher > summary):hover {
+  background: var(--craft-card);
+  border-color: var(--craft-hairline-strong);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .topbar .launch-selector select {
+  color: var(--craft-ink);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .topbar .launch-selector select:hover {
+  background-color: var(--craft-card);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .launch-selector .run-toggle:first-of-type { color: var(--craft-green); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .launch-selector .run-toggle:first-of-type:hover:not(:disabled) { background: color-mix(in srgb, var(--craft-green) 16%, transparent); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .launch-selector .stop-toggle { color: var(--craft-red); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .launch-selector .stop-toggle.is-running:hover { background: color-mix(in srgb, var(--craft-red) 16%, transparent); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .command-trigger-kbd {
+  background: var(--craft-card);
+  border-color: var(--craft-hairline);
+  color: var(--craft-ink-muted);
+}
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .primary,
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .pop-btn.primary {
+  background: var(--craft-accent);
+  color: var(--craft-accent-ink);
+  border: 1px solid var(--craft-accent);
+  box-shadow: none;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .primary:hover:not(:disabled),
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .pop-btn.primary:hover:not(:disabled) {
+  background: var(--craft-accent-hover);
+  border-color: var(--craft-accent-hover);
+}
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(input, textarea, select):focus-visible {
+  border-color: var(--craft-hairline-strong);
+  box-shadow: 0 0 0 3px var(--craft-focus-ring);
+  outline: none;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .tree-item:hover:not(.on) {
+  background: var(--craft-elevated);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .tree-item.on {
+  background: var(--craft-card) !important;
+  border-color: transparent !important;
+  box-shadow: inset 2px 0 0 var(--craft-accent) !important;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .tab.editor-tab.on {
+  background: var(--craft-card) !important;
+  border-color: var(--craft-hairline) !important;
+  box-shadow: inset 0 -2px 0 var(--craft-accent) !important;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench :is(.workbench-symbol, .vault-orb) {
+  color: var(--craft-ink);
+  background: var(--craft-card);
+  border-color: var(--craft-hairline);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app.intellij-workbench .workbench-strip button[aria-pressed="true"] {
+  color: var(--craft-ink) !important;
+  background: var(--craft-card) !important;
+  box-shadow: inset 2px 0 0 var(--craft-accent) !important;
+}
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.java-keyword, .java-css-selector, .java-md-heading, .java-md-list) { color: var(--craft-syn-kw); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.java-type, .java-annotation, .java-xml-tag) { color: var(--craft-syn-type); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.java-method, .java-builtin, .java-md-link, .java-md-bold) { color: var(--craft-syn-fn); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.java-string, .java-xml-value, .java-css-value, .java-json-string, .java-yaml-string) { color: var(--craft-syn-str); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.java-comment, .java-doc) { color: var(--craft-syn-com); font-style: italic; }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.java-literal, .java-json-number, .java-md-code, .java-md-fence) { color: var(--craft-syn-lit); }
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.java-import, .java-property, .java-variable, .java-json-key, .java-self, .java-xml-attr) { color: var(--craft-syn-prop); }
+
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.search-everywhere-dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-guide-modal, .java-config-dialog),
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app :is(.project-context-menu, .ide-new-items, .project-context-submenu, .project-view-popup, .workbench-menu-items, .workbench-menu-bar, .toolbar-popover > div) {
+  background: var(--craft-surface) !important;
+  color: var(--craft-ink) !important;
+  border: 1px solid var(--craft-hairline) !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72) !important;
+}
+:root[data-workbench-theme="raycast"] :is(.search-everywhere-dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-guide-modal, .java-config-dialog) {
+  font-feature-settings: "calt", "kern", "liga", "ss03";
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .search-everywhere-input-row {
+  background: var(--craft-elevated);
+  border-bottom-color: var(--craft-hairline);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .search-everywhere-tab.is-active {
+  background: var(--craft-elevated);
+  border-color: var(--craft-hairline-strong);
+  color: var(--craft-ink);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .search-everywhere-list li button.on,
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .search-everywhere-list li button:hover {
+  background: var(--craft-card) !important;
+  border-color: var(--craft-hairline) !important;
+  color: var(--craft-ink) !important;
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .search-everywhere-foot {
+  background: var(--craft-canvas);
+  border-top-color: var(--craft-hairline);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) .app :is(
+    .project-context-menu-item:hover:not(:disabled),
+    .project-context-menu-item.active:not(:disabled),
+    .project-context-submenu .project-context-menu-item:hover:not(:disabled),
+    .ide-new-items button:hover:not(:disabled),
+    .workbench-menu-items > button:hover:not(:disabled),
+    .vcs-filter-menu-item:hover,
+    .vcs-filter-menu-item.active,
+    .vcs-branch-action-btn:hover:not(:disabled),
+    .intellij-doc-dropdown-item:hover:not(:disabled)) {
+  background: var(--craft-card) !important;
+  color: var(--craft-ink) !important;
+  box-shadow: inset 2px 0 0 var(--craft-accent);
+}
+:root:is([data-workbench-theme="raycast"], [data-workbench-theme="linear"]) :is(.tree-ts-mark, .intellij-class-badge, .java-run-config-dialog button.primary, .pop-choice-check) {
+  color: var(--craft-accent-ink) !important;
+}
+
+/* Global invisible scrollbars: scrolling works everywhere with zero visible track, line, arrows, or pill */
+html,
+body,
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-corner {
+  display: none;
+  background: transparent;
+}
+
+/* =========================================================
+   IDE WIDGETS HUD, EDITOR LENSES & HUB DIALOG (1..18)
+   ========================================================= */
+.ide-editor-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px;
+  background: var(--glass-header, rgba(255, 255, 255, 0.02));
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+.ide-scope-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.ide-scope-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.ide-scope-sep { opacity: 0.45; }
+.ide-scope-crumb {
+  border: 0;
+  background: transparent;
+  color: var(--muted, #9aa0aa);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ide-scope-crumb:hover {
+  color: var(--paper, #f3f4f6);
+  background: rgba(255, 255, 255, 0.06);
+}
+.ide-scope-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.ide-complexity-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ide-lens-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  white-space: nowrap;
+}
+.ide-lens-badge.is-time {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+.ide-lens-badge.is-space {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+.ide-lens-btn {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted, #a1a1aa);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  cursor: pointer;
+}
+.ide-lens-btn:hover,
+.ide-lens-btn.is-on {
+  color: var(--paper, #fff);
+  border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 55%, transparent);
+  background: color-mix(in srgb, var(--ui-accent, #8b82f6) 14%, transparent);
+}
+.ide-inline-card {
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: var(--glass-field, rgba(18, 20, 26, 0.92));
+  overflow: hidden;
+  margin-bottom: 2px;
+}
+.ide-inline-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  font-size: 11.5px;
+  color: var(--paper, #e4e4e7);
+}
+.ide-inline-card-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ide-peek-pre {
+  margin: 0;
+  padding: 7px 10px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--paper, #d4d4d8);
+  overflow-x: auto;
+  background: rgba(0, 0, 0, 0.22);
+}
+.ide-diff-lines { padding: 6px 9px; font-family: var(--mono); font-size: 11.5px; display: grid; gap: 3px; }
+.ide-diff-del { padding: 2px 6px; border-radius: 4px; background: rgba(244, 63, 94, 0.15); color: #fda4af; }
+.ide-diff-add { padding: 2px 6px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); color: #86efac; }
+.ide-regex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 9px; }
+.ide-regex-pat,
+.ide-regex-sample {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--paper, #fff);
+}
+.ide-regex-pat { width: 130px; }
+.ide-regex-sample { flex: 1; min-width: 150px; }
+.ide-regex-status { font-family: var(--mono); font-size: 11px; color: #86efac; }
+.ide-regex-status.err { color: #fda4af; }
+.ide-doc-body { padding: 7px 10px; font-size: 12px; color: var(--paper, #e4e4e7); }
+.ide-doc-body p { margin: 0 0 5px; }
+.ide-doc-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ide-doc-tags code { padding: 2px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); font-size: 11px; color: var(--muted, #a1a1aa); }
+
+/* Status strip widgets pill group */
+.workbench-status .status-crumb { flex: 1; min-width: 0; overflow: hidden; }
+.workbench-status .workbench-encoding { margin-left: 0; flex-shrink: 0; }
+.workbench-widget-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.wb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted, #b4b6be);
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wb-pill:hover,
+.wb-pill.is-active {
+  color: var(--paper, #fff);
+  border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 55%, transparent);
+  background: color-mix(in srgb, var(--ui-accent, #8b82f6) 15%, transparent);
+}
+.wb-dot { width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
+.wb-dot.is-pulse { background: #f59e0b; animation: pulse 1s infinite; }
+.wb-mentor-pill kbd {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--paper, #fff);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.wb-mentor-pill span { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-hub-btn {
+  color: var(--paper, #fff);
+  border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 45%, transparent);
+}
+
+/* IDE Widgets Hub Modal */
+dialog.ide-widgets-dialog {
+  width: min(920px, 94vw);
+  max-height: min(82vh, 760px);
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: var(--glass-popover, #181a21);
+  color: var(--paper, #f3f4f6);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.55);
+}
+dialog.ide-widgets-dialog::backdrop {
+  background: rgba(8, 10, 14, 0.58);
+  backdrop-filter: blur(6px);
+}
+.ide-widgets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+}
+.ide-widgets-head strong { display: block; font-size: 14px; }
+.ide-widgets-head small { color: var(--muted, #9aa0aa); font-size: 11.5px; }
+.ide-widgets-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  overflow-x: auto;
+}
+.ide-widgets-tab {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #a1a1aa);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ide-widgets-tab.is-active {
+  color: var(--paper, #fff);
+  background: color-mix(in srgb, var(--ui-accent, #8b82f6) 18%, transparent);
+  border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 45%, transparent);
+}
+.ide-widgets-grid {
+  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+  overflow-y: auto;
+}
+.ide-widget-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.025);
+  min-width: 0;
+}
+.ide-widget-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ide-widget-card > header h4 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--paper, #f4f4f5);
+}
+.ide-widget-pin { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted, #a1a1aa); cursor: pointer; }
+.ide-widget-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+.ide-widget-badges .is-good { padding: 2px 6px; border-radius: 5px; background: rgba(34, 197, 94, 0.15); color: #86efac; }
+.ide-widget-badges .is-info { padding: 2px 6px; border-radius: 5px; background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+.ide-trace-row,
+.ide-flow-row,
+.ide-widget-input-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ide-widget-input-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--paper, #fff);
+}
+.ide-trace-cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+}
+.ide-trace-cells > div {
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.ide-trace-cells small { display: block; font-size: 10px; color: var(--muted, #9aa0aa); }
+.ide-trace-cells strong { font-family: var(--mono); font-size: 12px; color: var(--paper, #fff); }
+.ide-flow-clock { font-family: var(--mono); font-size: 18px; letter-spacing: 0.04em; color: var(--paper, #fff); }
+.ide-widget-note { margin: 0; font-size: 11.5px; color: var(--muted, #a1a1aa); line-height: 1.4; }
+.ide-case-list,
+.ide-clip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ide-case-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 11px;
+}
+.ide-case-tag { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; }
+.ide-case-tag.is-pass { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.ide-case-tag.is-check,
+.ide-case-tag.is-ready { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.ide-clip-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.24);
+  color: var(--paper, #e4e4e7);
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.ide-clip-btn:hover { border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 50%, transparent); }
+.ide-clip-btn code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ide-chip-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+.ide-radar-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted, #d4d4d8);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.ide-radar-chip.is-active,
+.ide-radar-chip:hover {
+  color: var(--paper, #fff);
+  border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 55%, transparent);
+  background: color-mix(in srgb, var(--ui-accent, #8b82f6) 16%, transparent);
+}
+.ide-arr-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.ide-arr-cell {
+  min-width: 34px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.24);
+  text-align: center;
+  font-family: var(--mono);
+}
+.ide-arr-cell small { display: block; font-size: 9.5px; color: var(--muted, #9aa0aa); }
+.ide-arr-cell strong { font-size: 11.5px; }
+.ide-arr-cell.is-l { border-color: rgba(52, 211, 153, 0.55); background: rgba(16, 185, 129, 0.15); }
+.ide-arr-cell.is-r { border-color: rgba(251, 191, 36, 0.55); background: rgba(245, 158, 11, 0.15); }
+
+@media (max-width: 1180px) {
+  .wb-mentor-pill { display: none; }
+}
+.ide-unused-btn {
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+}
+.ide-trace-textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--paper, #f4f4f5);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.ide-trace-headline {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #fda4af;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ═════════ Ambient Glass Backdrop (Toggleable custom dark wallpaper + frosted glass) ═════════ */
+:root[data-ambient-glass="on"] {
+  --ambient-glass-image: url('./theme-wallpapers/obsidian-wave-backdrop.jpg');
+}
+:root[data-ambient-glass="on"][data-ambient-backdrop="focus-leopard"] {
+  --ambient-glass-image: url('./theme-wallpapers/focus-leopard-backdrop.jpg');
+}
+:root[data-ambient-glass="on"] .app.intellij-workbench.app {
+  isolation: isolate;
+  background: #07080b !important;
+}
+:root[data-ambient-glass="on"] .app.intellij-workbench::before {
+  content: '';
+  display: block !important;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ambient-glass-image) center / cover no-repeat !important;
+  opacity: var(--ambient-glass-opacity, 0.12);
+  filter: contrast(1.06) saturate(1.05);
+}
+:root[data-ambient-glass="on"]:not([data-workbench-theme="light"]):not([data-workbench-theme="winter-dark"]) .app.intellij-workbench .topbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.01)), rgba(13, 15, 20, 0.64) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(22px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.35) !important;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.04) !important;
+}
+:root[data-ambient-glass="on"]:not([data-workbench-theme="light"]):not([data-workbench-theme="winter-dark"]) .app.intellij-workbench :is(.side, .chat, .maven-tool-window, .maven-panel, .structure-tool) {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.008) 48%, transparent), rgba(15, 17, 23, 0.62) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  backdrop-filter: blur(22px) saturate(1.35) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.35) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 30px rgba(0, 0, 0, 0.34) !important;
+}
+:root[data-ambient-glass="on"]:not([data-workbench-theme="light"]):not([data-workbench-theme="winter-dark"]) .app.intellij-workbench .stage {
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.03), transparent 55%), rgba(10, 12, 16, 0.54) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(20px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.3) !important;
+}
+:root[data-ambient-glass="on"]:not([data-workbench-theme="light"]):not([data-workbench-theme="winter-dark"]) .app.intellij-workbench .code-editor {
+  background: rgba(8, 10, 14, 0.42) !important;
+}
+:root[data-ambient-glass="on"]:not([data-workbench-theme="light"]):not([data-workbench-theme="winter-dark"]) .app.intellij-workbench .code-gutter {
+  background: rgba(13, 15, 21, 0.4) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+:root[data-ambient-glass="on"]:not([data-workbench-theme="light"]):not([data-workbench-theme="winter-dark"]) .app.intellij-workbench :is(.side-head, .stage-head, .chat-head, .editor-bar, .editor-breadcrumbs, .workbench-status, .vcs-bottom-header, .maven-tool-window > header) {
+  background: rgba(17, 19, 26, 0.55) !important;
+  border-color: rgba(255, 255, 255, 0.075) !important;
+  backdrop-filter: blur(18px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.3) !important;
+}
+:root[data-ambient-glass="on"][data-workbench-theme="light"] .app.intellij-workbench.app {
+  background: #eff2f6 !important;
+}
+:root[data-ambient-glass="on"][data-workbench-theme="light"] .app.intellij-workbench::before {
+  filter: invert(1) contrast(1.04);
+}
+:root[data-ambient-glass="on"][data-workbench-theme="light"] .app.intellij-workbench :is(.topbar, .side, .stage, .chat, .workbench-status, .code-editor, .code-gutter) {
+  background: rgba(250, 251, 253, 0.68) !important;
+  backdrop-filter: blur(22px) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
+}
+
+/* ═════════ Winter Dark Theme — Monochrome Black & White Ice Glass & Animated Winter Icons ═════════ */
+[data-workbench-theme="winter-dark"] {
+  --theme-bg: #050506;
+  --theme-side: #0b0b0d;
+  --theme-card: #141417;
+  --theme-text: #f4f4f6;
+  --theme-muted: #9ca3af;
+  --theme-accent: #f4f4f6;
+  --theme-accent-ink: #070709;
+  --theme-tint: rgba(4, 4, 5, 0.72);
+  --theme-wallpaper:
+    radial-gradient(62% 52% at 12% 0%, rgba(255, 255, 255, 0.11), transparent 68%),
+    radial-gradient(48% 58% at 92% 14%, rgba(228, 228, 231, 0.08), transparent 64%),
+    radial-gradient(54% 48% at 50% 100%, rgba(161, 161, 170, 0.09), transparent 72%),
+    linear-gradient(180deg, #020203 0%, #070709 55%, #030304 100%);
+  --ice-edge: rgba(255, 255, 255, 0.17);
+  --ice-edge-strong: rgba(255, 255, 255, 0.36);
+  --ice-frost: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.014) 45%, rgba(0, 0, 0, 0.45));
+  --ice-shadow: 0 12px 34px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 22px rgba(255, 255, 255, 0.04);
+}
+
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench.app {
+  isolation: isolate;
+  background: #020203 !important;
+  --line: rgba(255, 255, 255, 0.14);
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench::before {
+  content: '';
+  display: block !important;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--theme-wallpaper) !important;
+  opacity: 1 !important;
+  animation: winter-aurora-drift 26s ease-in-out infinite alternate;
+}
+
+@keyframes winter-aurora-drift {
+  0% { filter: brightness(0.96); transform: scale(1); }
+  100% { filter: brightness(1.06); transform: scale(1.03); }
+}
+
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .topbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(10, 10, 12, 0.78)), rgba(6, 6, 8, 0.78) !important;
+  border-bottom: 1px solid var(--ice-edge) !important;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 4px 20px rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: blur(24px) saturate(1.1) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(1.1) !important;
+}
+
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.side, .chat, .stage, .maven-tool-window, .maven-panel, .structure-tool) {
+  position: relative;
+  background: var(--ice-frost), rgba(9, 9, 11, 0.74) !important;
+  border: 1px solid var(--ice-edge) !important;
+  box-shadow: var(--ice-shadow) !important;
+  backdrop-filter: blur(22px) saturate(1.1) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.1) !important;
+}
+
+@property --winter-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--winter-angle),
+    transparent 0 68%,
+    rgba(255, 255, 255, 0.24) 82%,
+    rgba(255, 255, 255, 0.56) 88%,
+    transparent 96%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: winter-ice-rim 18s linear infinite;
+}
+@keyframes winter-ice-rim {
+  to { --winter-angle: 360deg; }
+}
+
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .code-editor {
+  background: rgba(4, 4, 6, 0.64) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .code-gutter {
+  background: rgba(8, 8, 10, 0.6) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.11);
+  color: #8c919b;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.side-head, .stage-head, .chat-head, .editor-bar, .editor-breadcrumbs, .workbench-status, .vcs-bottom-header, .maven-tool-window > header) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent), rgba(9, 9, 11, 0.74) !important;
+  border-color: var(--ice-edge) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.ghost:not(.run-toggle), .model-btn, .workbench-menu-toggle, .launch-selector, .project-switcher > summary) {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #f4f4f6;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.ghost:not(.run-toggle), .model-btn, .workbench-menu-toggle, .project-switcher > summary):hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--ice-edge-strong);
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.tree-item.on, .tab.editor-tab.on) {
+  background: rgba(255, 255, 255, 0.13) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+/* Falling winter snow & ice crystals overlay */
+.winter-snow-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.winter-snowflake {
+  position: absolute;
+  top: -28px;
+  color: #f4f4f6;
+  opacity: 0.36;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.45));
+  animation-name: winter-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.winter-snowflake svg {
+  width: 100%;
+  height: 100%;
+  animation: winter-crystal-spin 11s linear infinite;
+}
+@keyframes winter-snow-fall {
+  0% { transform: translate3d(0, -10px, 0); opacity: 0; }
+  12% { opacity: 0.38; }
+  50% { transform: translate3d(18px, 50vh, 0); opacity: 0.28; }
+  88% { opacity: 0.35; }
+  100% { transform: translate3d(-12px, 105vh, 0); opacity: 0; }
+}
+@keyframes winter-crystal-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Animated winter icons in topbar, status bar, and rails */
+.winter-crystal-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 0 14px rgba(255, 255, 255, 0.14);
+  animation: winter-frost-pulse 3.6s ease-in-out infinite;
+}
+.winter-crystal-badge svg {
+  animation: winter-crystal-spin 16s linear infinite;
+}
+.winter-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f4f4f6;
+  font-weight: 500;
+}
+.winter-status-icon {
+  animation: winter-crystal-spin 12s linear infinite;
+}
+@keyframes winter-frost-pulse {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px rgba(255, 255, 255, 0.14); transform: translateY(0); }
+  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 0 18px rgba(255, 255, 255, 0.28); transform: translateY(-1px); }
+}
+
+:root[data-workbench-theme="winter-dark"] :is(.topbar button svg, .workbench-strip button svg, .side-toolbar button svg, .status-project-badge svg, .workbench-symbol svg, .project-tree-icon svg) {
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), filter 0.24s ease, color 0.2s ease;
+}
+:root[data-workbench-theme="winter-dark"] :is(.topbar button:hover:not(:disabled) svg, .workbench-strip button:hover svg, .workbench-strip button[aria-pressed="true"] svg, .side-toolbar button:hover svg) {
+  transform: scale(1.12);
+  color: #ffffff;
+  filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.72));
+}
+
+/* Monochrome Frost Crystal Icon Style & Color Design across IDE */
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark {
+  gap: 6px;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark > div:last-child {
+  display: none !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark-orb.is-winter-emblem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 56px;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 7px;
+  color: #ffffff;
+  background-color: #000000 !important;
+  background-image: none !important;
+  filter: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .ather-word-icon {
+  display: inline-block;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .ather-ice-sheen {
+  position: absolute;
+  bottom: 0;
+  left: 7px;
+  right: 7px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+  pointer-events: none;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark-orb.is-winter-emblem::before {
+  display: none;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .mark-orb.is-winter-emblem:hover {
+  transform: scale(1.06);
+  border-color: rgba(255, 255, 255, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 0 18px rgba(255, 255, 255, 0.28);
+}
+
+/* Run / Debug / Stop buttons in monochrome ice white & silver */
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .launch-selector .run-toggle:first-of-type {
+  color: #ffffff !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .launch-selector .run-toggle:first-of-type:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16) !important;
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.65));
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .launch-selector .run-toggle:nth-of-type(2) {
+  color: #d4d4d8 !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .launch-selector .run-toggle:nth-of-type(2):hover:not(:disabled) {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .launch-selector .stop-toggle {
+  color: #a1a1aa !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .launch-selector .stop-toggle.is-running {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4) !important;
+}
+
+/* Left/Right tool rail & explorer toolbar frosted squircle icons */
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-strip button,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .side-toolbar button {
+  color: #9ca3af;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-strip button:hover,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .side-toolbar button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-strip button[aria-pressed="true"] {
+  color: #ffffff !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.05)) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 12px rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Project Explorer & Tab file/folder icons in monochrome ice palette */
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .project-tree-icon,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .project-tree-icon svg {
+  color: #d4d4d8 !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .project-tree-icon.folder svg,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .project-tree-icon.package svg {
+  color: #e4e4e7 !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .project-tree-icon.folder-target svg,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .tree-target-folder {
+  color: #71717a !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .project-tree-icon.java svg {
+  color: #ffffff !important;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.26));
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .tree-maven-mark {
+  color: #f4f4f5 !important;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 14px;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .tree-badge-icon {
+  color: #f4f4f5 !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .tree-ts-mark {
+  background: #f4f4f6 !important;
+  color: #070709 !important;
+  border-color: #ffffff !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .tree-item.on .project-tree-icon,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .tree-item.on .project-tree-icon svg,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .tab.editor-tab.on .project-tree-icon svg {
+  color: #ffffff !important;
+}
+
+/* Status bar & menu icons in monochrome frost */
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .status-project-badge {
+  color: #ffffff !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-menu-items button svg,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .project-context-menu-item svg,
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .menu-glyph {
+  color: #d4d4d8 !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.search-everywhere-dialog, .model-menu, .modal, .settings-panel-card, .history-modal, .token-guide-modal, .java-config-dialog),
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench :is(.project-context-menu, .ide-new-items, .project-context-submenu, .project-view-popup, .workbench-menu-items, .workbench-menu-bar, .toolbar-popover > div) {
+  background: rgba(11, 11, 14, 0.88) !important;
+  color: #f4f4f6 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(22px) !important;
+  -webkit-backdrop-filter: blur(22px) !important;
+}
+:root[data-workbench-theme="winter-dark"] .app.intellij-workbench .workbench-symbol {
+  border-color: rgba(255, 255, 255, 0.34) !important;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.2), rgba(14, 14, 18, 0.78)) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 24px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  animation: winter-frost-pulse 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench::before,
+  :root[data-workbench-theme="winter-dark"] .app.intellij-workbench .stage::after,
+  .winter-snowflake,
+  .winter-snowflake svg,
+  .winter-crystal-badge,
+  .winter-crystal-badge svg,
+  .winter-status-icon,
+  :root[data-workbench-theme="winter-dark"] .workbench-symbol {
+    animation: none !important;
+  }
 }

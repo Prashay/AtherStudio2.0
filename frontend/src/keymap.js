@@ -1,7 +1,7 @@
 // Keyboard shortcut manager: action registry, IntelliJ / Eclipse presets, user overrides.
 //
-// A binding is a string such as "Ctrl+D", "Ctrl+Alt+Down", "Shift+F10" or the special
-// double-tap "Shift Shift". Modifiers are always written in the order Ctrl, Alt, Shift, Meta.
+// A binding is a string such as "Ctrl+D", "Ctrl+Alt+Down", "Shift+F10" or a special
+// double-tap ("Shift Shift", "Alt Alt"). Modifiers are always written in the order Ctrl, Alt, Shift, Meta.
 
 export const KEYMAP_PRESETS = [
   ['intellij', 'IntelliJ IDEA'],
@@ -9,19 +9,26 @@ export const KEYMAP_PRESETS = [
 ]
 
 export const DOUBLE_SHIFT = 'Shift Shift'
+export const DOUBLE_ALT = 'Alt Alt'
 
 // scope: 'editor' actions run inside the code editor; 'global' actions run anywhere in the IDE.
 export const KEYMAP_ACTIONS = [
   // Editor — lines
+  { id: 'undo', label: 'Undo (revert last change)', group: 'Editor', scope: 'global' },
+  { id: 'redo', label: 'Redo', group: 'Editor', scope: 'global' },
   { id: 'duplicateLine', label: 'Duplicate line or selection', group: 'Editor', scope: 'editor' },
   { id: 'deleteLine', label: 'Delete line', group: 'Editor', scope: 'editor' },
   { id: 'moveLineUp', label: 'Move line up', group: 'Editor', scope: 'editor' },
   { id: 'moveLineDown', label: 'Move line down', group: 'Editor', scope: 'editor' },
+  { id: 'toggleComment', label: 'Toggle line comment', group: 'Editor', scope: 'editor' },
+  { id: 'javaComment', label: 'Insert Javadoc / Java comment', group: 'Editor', scope: 'editor' },
   { id: 'formatCode', label: 'Format code', group: 'Editor', scope: 'editor' },
   { id: 'findInFile', label: 'Find in file', group: 'Editor', scope: 'editor' },
   { id: 'compileCheck', label: 'Run compiler check (Java)', group: 'Editor', scope: 'editor' },
   // Navigation / code
   { id: 'gotoDeclaration', label: 'Go to declaration or usages', group: 'Navigation', scope: 'editor' },
+  { id: 'findUsages', label: 'Find usages (class or method)', group: 'Navigation', scope: 'editor' },
+  { id: 'navigateBack', label: 'Navigate back', group: 'Navigation', scope: 'global' },
   { id: 'quickFix', label: 'Show quick fixes', group: 'Navigation', scope: 'editor' },
   { id: 'toggleBreakpoint', label: 'Toggle breakpoint', group: 'Run and debug', scope: 'editor' },
   // Search
@@ -48,14 +55,20 @@ export const KEYMAP_ACTIONS = [
 ]
 
 const INTELLIJ = {
+  undo: ['Ctrl+Z', 'Meta+Z'],
+  redo: ['Ctrl+Shift+Z', 'Meta+Shift+Z'],
   duplicateLine: ['Ctrl+D'],
   deleteLine: ['Ctrl+Y'],
   moveLineUp: ['Alt+Shift+Up'],
   moveLineDown: ['Alt+Shift+Down'],
+  toggleComment: [DOUBLE_ALT, 'Ctrl+/'],
+  javaComment: ['Alt+Enter'],
   formatCode: ['Ctrl+Alt+L'],
   findInFile: ['Ctrl+F'],
   compileCheck: ['Ctrl+F9'],
   gotoDeclaration: ['Ctrl+B', 'F4', 'F12', 'Ctrl+Enter'],
+  findUsages: ['Alt+F7'],
+  navigateBack: ['Alt+Left'],
   quickFix: ['Alt+Enter'],
   toggleBreakpoint: ['Ctrl+F8'],
   searchEverywhere: [DOUBLE_SHIFT, 'Ctrl+Shift+F', 'Ctrl+P'],
@@ -78,14 +91,20 @@ const INTELLIJ = {
 }
 
 const ECLIPSE = {
+  undo: ['Ctrl+Z', 'Meta+Z'],
+  redo: ['Ctrl+Y', 'Ctrl+Shift+Z', 'Meta+Shift+Z'],
   duplicateLine: ['Ctrl+Alt+Down'],
   deleteLine: ['Ctrl+D'],
   moveLineUp: ['Alt+Up'],
   moveLineDown: ['Alt+Down'],
+  toggleComment: [DOUBLE_ALT, 'Ctrl+/'],
+  javaComment: ['Alt+Enter'],
   formatCode: ['Ctrl+Shift+F'],
   findInFile: ['Ctrl+F'],
   compileCheck: ['Ctrl+B'],
   gotoDeclaration: ['F3', 'F12'],
+  findUsages: ['Ctrl+Shift+G'],
+  navigateBack: ['Alt+Left'],
   quickFix: ['Ctrl+1'],
   toggleBreakpoint: ['Ctrl+Shift+B'],
   searchEverywhere: ['Ctrl+Shift+R', 'Ctrl+H'],
@@ -170,35 +189,61 @@ export function eventToBinding(event) {
 
 // Find the action a key event triggers within a scope ('editor' | 'global').
 export function actionForEvent(event, resolved, scope) {
+  return actionsForEvent(event, resolved, scope)[0] || null
+}
+
+// Find all actions matching a key event within a scope ('editor' | 'global'), in registry order.
+export function actionsForEvent(event, resolved, scope) {
   const binding = eventToBinding(event)
-  if (!binding) return null
-  for (const { id, scope: actionScope } of KEYMAP_ACTIONS) {
-    if (actionScope !== scope) continue
-    if (resolved[id]?.includes(binding)) return id
-  }
-  return null
+  if (!binding) return []
+  return KEYMAP_ACTIONS
+    .filter(({ id, scope: actionScope }) => actionScope === scope && resolved[id]?.includes(binding))
+    .map(({ id }) => id)
 }
 
 export function actionLabel(id) {
   return KEYMAP_ACTIONS.find((action) => action.id === id)?.label || id
 }
 
+const CONTEXTUAL_PAIR = new Set(['quickFix', 'javaComment'])
+
 // Other actions already using a binding (for conflict warnings).
 export function bindingConflicts(resolved, binding, exceptId) {
-  return KEYMAP_ACTIONS.filter(({ id }) => id !== exceptId && resolved[id]?.includes(binding)).map(({ id }) => id)
+  return KEYMAP_ACTIONS
+    .filter(({ id }) => {
+      if (id === exceptId) return false
+      if (CONTEXTUAL_PAIR.has(exceptId) && CONTEXTUAL_PAIR.has(id) && binding === 'Alt+Enter') return false
+      return resolved[id]?.includes(binding)
+    })
+    .map(({ id }) => id)
 }
 
-// Tracks double-tapping Shift. Returns true on the second tap within 450 ms.
-export function createDoubleShiftDetector() {
+// Tracks double-tapping a lone modifier key ('Shift' | 'Alt'). Returns true on the second tap within 450 ms.
+export function createDoubleKeyDetector(targetKey) {
   let last = 0
   return (event) => {
     if (event.type === 'keydown') {
-      if (event.key !== 'Shift') { last = -1; return false }
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return false
+      if (event.key !== targetKey) { last = -1; return false }
+      if (event.repeat) return false
+      const otherMods =
+        event.ctrlKey || event.metaKey ||
+        (targetKey !== 'Shift' && event.shiftKey) ||
+        (targetKey !== 'Alt' && event.altKey)
+      if (otherMods) return false
       const now = Date.now()
       if (last > 0 && now - last < 450 && now - last > 40) { last = 0; return true }
       last = now
     }
     return false
   }
+}
+
+// Tracks double-tapping Shift. Returns true on the second tap within 450 ms.
+export function createDoubleShiftDetector() {
+  return createDoubleKeyDetector('Shift')
+}
+
+// Tracks double-tapping Alt. Returns true on the second tap within 450 ms.
+export function createDoubleAltDetector() {
+  return createDoubleKeyDetector('Alt')
 }

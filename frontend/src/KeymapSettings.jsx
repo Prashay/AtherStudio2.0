@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import PopIcon from './PopupIcons.jsx'
 import {
-  KEYMAP_ACTIONS, KEYMAP_PRESETS, DOUBLE_SHIFT,
+  KEYMAP_ACTIONS, KEYMAP_PRESETS, DOUBLE_SHIFT, DOUBLE_ALT,
   normalizeKeymap, resolveKeymap, presetBindings, eventToBinding,
-  bindingConflicts, actionLabel, createDoubleShiftDetector
+  bindingConflicts, actionLabel, createDoubleShiftDetector, createDoubleAltDetector
 } from './keymap.js'
 
-const showBinding = (binding) => (binding === DOUBLE_SHIFT ? 'Double Shift' : binding)
+const showBinding = (binding) =>
+  binding === DOUBLE_SHIFT ? 'Double Shift' : binding === DOUBLE_ALT ? 'Double Alt' : binding
 
 // Settings → Keymap: choose IntelliJ or Eclipse shortcuts, then add, remove or reset any binding.
 export default function KeymapSettings({ value, onChange }) {
@@ -35,10 +36,11 @@ export default function KeymapSettings({ value, onChange }) {
       : null)
   }
 
-  // Record the next key press for an action. Escape cancels; double-tapping Shift records "Double Shift".
+  // Record the next key press for an action. Escape cancels; double-tapping Shift or Alt records double-tap bindings.
   useEffect(() => {
     if (!recording) return
     const doubleShift = createDoubleShiftDetector()
+    const doubleAlt = createDoubleAltDetector()
     const onKey = (event) => {
       event.preventDefault()
       event.stopPropagation()
@@ -49,6 +51,11 @@ export default function KeymapSettings({ value, onChange }) {
       }
       if (doubleShift(event)) {
         addBinding(recording, DOUBLE_SHIFT)
+        setRecording(null)
+        return
+      }
+      if (doubleAlt(event)) {
+        addBinding(recording, DOUBLE_ALT)
         setRecording(null)
         return
       }

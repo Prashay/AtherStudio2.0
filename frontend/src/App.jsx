@@ -6,7 +6,19 @@ import VcsLogPanel, { VcsCommitPanel, VcsBranchWidget } from './VcsPanel.jsx'
 import TerminalPanel from './TerminalPanel.jsx'
 import SearchEverywhere from './SearchEverywhere.jsx'
 import CodeEditor from './CodeEditor.jsx'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import SymbolUsagesDialog from './SymbolUsagesDialog.jsx'
+import IdeEditorWidgetsHud from './widgets/IdeEditorWidgetsHud.jsx'
+import IdeWidgetsDock from './widgets/IdeWidgetsDock.jsx'
+import {
+  analyzePreCommit,
+  loadClipboardRing,
+  loadWidgetPrefs,
+  pushClipboardRing,
+  saveWidgetPrefs
+} from './widgets/widgetEngine.js'
+import { detectPublicJavaTypeName, renameJavaTypeInSource } from './javaClassNameFix.js'
+import { optimizeJavaImports } from './javaRefactor.js'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { QRCodeSVG, downloadQRCodePNG } from './qrcode.jsx'
 import {
@@ -21,20 +33,21 @@ import {
 import { executeChat } from './aiClient.js'
 import { MarkdownViewer } from './MarkdownViewer.jsx'
 import { SettingsModal, loadSettings, saveSettings, normalizeEnabledViews, normalizeWorkbenchTheme } from './SettingsModal.jsx'
-import { resolveKeymap, actionForEvent, createDoubleShiftDetector, DOUBLE_SHIFT } from './keymap.js'
+import { resolveKeymap, actionForEvent, createDoubleShiftDetector, DOUBLE_SHIFT, DOUBLE_ALT } from './keymap.js'
 import { TaskHistoryModal, loadTaskHistory, saveTaskHistory } from './TaskHistoryModal.jsx'
 
+const supportsBaseSelect = typeof CSS !== 'undefined'
+  && typeof CSS.supports === 'function'
+  && CSS.supports('appearance', 'base-select')
+  && CSS.supports('selector(select::picker(select))')
+
 const iconPaths = {
-  save: 'M5 3h12l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8',
-  download: 'M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5',
-  chat: 'M4 4h16v12H9l-5 4z M8 9h8m-8 3h5',
-  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M12 10v7m-3-3 3 3 3-3',
-  files: 'M7 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9m-3 4h5l4 4v8a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z M16 7v4h4',
-  server: 'M4 4h16v6H4z M4 14h16v6H4z M8 7h.01M8 17h.01M12 7h4m-4 10h4',
-  search: 'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M14.5 14.5 21 21',
-  robot: 'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M12 8V4m-2 0h4M8 13h.01m8 0h.01m-7 4h6',
-  key: 'M14 10a5 5 0 1 0-3 3L4 20h4v-3h3l3-3m3-7h.01',
-  token: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z M12 7v10m2-8h-3a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3h-3'
+  save: 'M5 4a1 1 0 0 1 1-1h10l4 4v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4z M8 3v5h7V3 M7 20v-7h10v7',
+  download: 'M12 4v11 M7.5 10.5 12 15l4.5-4.5 M4 19.5h16',
+  chat: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M8 10h8 M8 13.5h5',
+  folder: 'M3.5 7.5a2 2 0 0 1 2-2h3.8l1.7 2h7.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9z M12 10.5v5 M9.5 13h5',
+  files: 'M8 17H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v7a2 2 0 0 1-2 2h-2 M13 3v5h5 M8 11v8a2 2 0 0 0 2 2h7',
+  server: 'M4 5a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 5v4a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 9V5z M4 15a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 15v4a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-4z M8 7h.01 M8 17h.01 M12 7h4 M12 17h4'
 }
 
 const LEGACY_ICON = { reload: 'refresh', debug: 'bug', execute: 'terminal' }
@@ -44,16 +57,53 @@ function MenuGlyph({ label, icon }) {
 }
 
 function WorkbenchIcon({ name }) {
-  if (name === 'ai' || name === 'sparkles') {
+  const baseProps = {
+    'aria-hidden': true,
+    width: 16,
+    height: 16,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.75,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round'
+  }
+  if (name === 'ai' || name === 'sparkles' || name === 'robot') {
     return (
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2.5C12 7.5 8 11.5 3 11.5C8 11.5 12 15.5 12 20.5C12 15.5 16 11.5 21 11.5C16 11.5 12 7.5 12 2.5Z" fill="currentColor" fillOpacity="0.22" />
-        <path d="M18.5 2.5C18.5 4.5 17 6 15 6C17 6 18.5 7.5 18.5 9.5C18.5 7.5 20 6 22 6C20 6 18.5 4.5 18.5 2.5Z" fill="currentColor" fillOpacity="0.3" />
+      <svg {...baseProps}>
+        <path d="M12 3c.7 4.2 2.8 6.3 7 7-4.2.7-6.3 2.8-7 7-.7-4.2-2.8-6.3-7-7 4.2-.7 6.3-2.8 7-7Z" fill="currentColor" fillOpacity="0.16" />
+        <path d="M18.5 15.5c.3 1.4 1.1 2.2 2.5 2.5-1.4.3-2.2 1.1-2.5 2.5-.3-1.4-1.1-2.2-2.5-2.5 1.4-.3 2.2-1.1 2.5-2.5Z" fill="currentColor" fillOpacity="0.22" />
+      </svg>
+    )
+  }
+  if (name === 'search') {
+    return (
+      <svg {...baseProps}>
+        <circle cx="11" cy="11" r="6.5" fill="currentColor" fillOpacity="0.14" />
+        <path d="m16 16 4.5 4.5" />
+      </svg>
+    )
+  }
+  if (name === 'key') {
+    return (
+      <svg {...baseProps}>
+        <circle cx="15.5" cy="8.5" r="4.5" fill="currentColor" fillOpacity="0.16" />
+        <circle cx="16.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+        <path d="m12.3 11.7-7.8 7.8a1.2 1.2 0 0 0 0 1.7l.3.3a1.2 1.2 0 0 0 1.7 0L9 19l1.5 1.5L12 19l-1.5-1.5 2.3-2.3" />
+      </svg>
+    )
+  }
+  if (name === 'token') {
+    return (
+      <svg {...baseProps}>
+        <path d="M12 2.5 19.5 6.8v8.4L12 19.5l-7.5-4.3V6.8L12 2.5Z" fill="currentColor" fillOpacity="0.16" />
+        <path d="M12 7.5v9M8.5 9.5 12 7.5l3.5 2M8.5 14.5 12 16.5l3.5-2" />
+        <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
       </svg>
     )
   }
   return (
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    <svg {...baseProps}>
       <path d={iconPaths[name]} />
     </svg>
   )
@@ -451,7 +501,51 @@ function AppleAiOrb({ size = 150 }) {
   )
 }
 
-function TreeNode({ node, depth, active, onOpen, openDirs, toggleDir, loadDirectory, onProjectMenu, compactPackages, foldersFirst, fileErrors }) {
+function findTreeNodeByPath(node, targetPath) {
+  if (!node) return null
+  if ((node.path || '') === (targetPath || '')) return node
+  if (!node.children) return null
+  for (const child of node.children) {
+    const found = findTreeNodeByPath(child, targetPath)
+    if (found) return found
+  }
+  return null
+}
+
+function collectTreeDirectories(node, acc = []) {
+  if (!node || node.type !== 'dir') return acc
+  acc.push(node.path || '')
+  if (node.children) {
+    for (const child of node.children) {
+      if (child.type === 'dir') collectTreeDirectories(child, acc)
+    }
+  }
+  return acc
+}
+
+function TreeNode({
+  node,
+  depth,
+  active,
+  onOpen,
+  openDirs,
+  toggleDir,
+  loadDirectory,
+  onProjectMenu,
+  compactPackages,
+  foldersFirst,
+  fileErrors,
+  selectedTreePath,
+  onSelectTreePath,
+  cutPath,
+  dragOverPath,
+  onDragStartNode,
+  onDragOverNode,
+  onDragLeaveNode,
+  onDropNode,
+  onDragEndNode,
+  canDrag
+}) {
   const isDir = node.type === 'dir'
   let displayNode = node
   let label = node.name.endsWith('.java') && !isDir ? node.name.slice(0, -5) : node.name
@@ -469,6 +563,9 @@ function TreeNode({ node, depth, active, onOpen, openDirs, toggleDir, loadDirect
   const hasErrorInside = isDir && fileErrors && Array.from(fileErrors).some((p) => p.startsWith((displayNode.path || node.path) + '/'))
   const needsLoad = isDir && open && !displayNode.children?.length && !displayNode.directoryLoaded
   const directoryPath = displayNode.path
+  const isSelected = Boolean(selectedTreePath && (selectedTreePath === displayNode.path || selectedTreePath === node.path))
+  const isCut = Boolean(cutPath && displayNode.path && (displayNode.path === cutPath || displayNode.path.startsWith(cutPath + '/')))
+  const isDropTarget = Boolean(isDir && dragOverPath !== null && dragOverPath === displayNode.path)
   const [loadError, setLoadError] = useState(false)
   useEffect(() => {
     if (!needsLoad || !loadDirectory) return
@@ -487,10 +584,41 @@ function TreeNode({ node, depth, active, onOpen, openDirs, toggleDir, loadDirect
         aria-expanded={isDir ? open : undefined}
         aria-current={!isDir && active === node.path ? "true" : undefined}
         data-project-path={node.path}
-        className={`tree-item ${active === node.path ? 'on' : ''} ${isTargetDir ? 'tree-item-target' : ''} ${hasError ? 'tree-item-has-error' : hasErrorInside ? 'tree-item-has-error-inside' : ''}`}
+        draggable={Boolean(canDrag && displayNode.path)}
+        className={`tree-item ${active === node.path ? 'on' : ''} ${isSelected ? 'tree-item-selected' : ''} ${isCut ? 'tree-item-cut' : ''} ${isDropTarget ? 'tree-item-drop-target' : ''} ${isTargetDir ? 'tree-item-target' : ''} ${hasError ? 'tree-item-has-error' : hasErrorInside ? 'tree-item-has-error-inside' : ''}`}
         style={{ paddingLeft: 7 + depth * 14 }}
-        onClick={() => (isDir ? toggleDir(node.path) : onOpen(node.path))}
-        onContextMenu={(event) => onProjectMenu(event, displayNode)}
+        onClick={() => {
+          onSelectTreePath?.(displayNode.path)
+          if (isDir) toggleDir(node.path)
+          else onOpen(node.path)
+        }}
+        onContextMenu={(event) => {
+          onSelectTreePath?.(displayNode.path)
+          onProjectMenu(event, displayNode)
+        }}
+        onDragStart={(event) => {
+          if (!canDrag || !displayNode.path) {
+            event.preventDefault()
+            return
+          }
+          event.stopPropagation()
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', displayNode.path)
+          onDragStartNode?.(displayNode)
+        }}
+        onDragOver={(event) => {
+          if (!canDrag) return
+          onDragOverNode?.(event, displayNode)
+        }}
+        onDragLeave={(event) => {
+          if (!canDrag) return
+          onDragLeaveNode?.(event, displayNode)
+        }}
+        onDrop={(event) => {
+          if (!canDrag) return
+          onDropNode?.(event, displayNode)
+        }}
+        onDragEnd={() => onDragEndNode?.()}
       >
         <span aria-hidden="true" className={`project-tree-chevron ${isDir ? '' : 'placeholder'} ${open ? 'expanded' : ''}`} />
         <span className={`project-tree-icon ${icon}`}><TreeIcon name={icon} /></span>
@@ -513,6 +641,16 @@ function TreeNode({ node, depth, active, onOpen, openDirs, toggleDir, loadDirect
           compactPackages={compactPackages}
           foldersFirst={foldersFirst}
           fileErrors={fileErrors}
+          selectedTreePath={selectedTreePath}
+          onSelectTreePath={onSelectTreePath}
+          cutPath={cutPath}
+          dragOverPath={dragOverPath}
+          onDragStartNode={onDragStartNode}
+          onDragOverNode={onDragOverNode}
+          onDragLeaveNode={onDragLeaveNode}
+          onDropNode={onDropNode}
+          onDragEndNode={onDragEndNode}
+          canDrag={canDrag}
         />
       ))}
     </div>
@@ -648,6 +786,12 @@ export default function App() {
   const deleteDialog = useRef(null)
   const newProjectDialog = useRef(null)
   const [newProjectForm, setNewProjectForm] = useState(null)
+  const [fileClipboard, setFileClipboard] = useState(null)
+  const [selectedTreePath, setSelectedTreePath] = useState('')
+  const [draggedTreePath, setDraggedTreePath] = useState('')
+  const [dragOverTreePath, setDragOverTreePath] = useState(null)
+  const [transferDialog, setTransferDialog] = useState(null)
+  const transferDialogRef = useRef(null)
   const [projectViewPosition, setProjectViewPosition] = useState(null)
   const projectViewButton = useRef(null)
   const [compactPackages, setCompactPackages] = useState(true)
@@ -668,6 +812,30 @@ export default function App() {
   const [commitSideOpen, setCommitSideOpen] = useState(false)
   const [vcsState, setVcsState] = useState(null)
   const [searchEverywhere, setSearchEverywhere] = useState(false)
+  const [matchingBraceInfo, setMatchingBraceInfo] = useState(null)
+  const [symbolUsages, setSymbolUsages] = useState(null)
+  const [widgetPrefs, setWidgetPrefs] = useState(() => loadWidgetPrefs())
+  const [widgetsOpen, setWidgetsOpen] = useState(false)
+  const [widgetsTab, setWidgetsTab] = useState('all')
+  const [inlineWidgetLens, setInlineWidgetLens] = useState(null)
+  const [peekState, setPeekState] = useState(null)
+  const [caretState, setCaretState] = useState({ path: '', line: 1, column: 1, selectionLength: 0, offset: 0, word: '' })
+  const [editorCommandRequest, setEditorCommandRequest] = useState(null)
+  const [projectJavaClasses, setProjectJavaClasses] = useState([])
+  const [insertSnippetRequest, setInsertSnippetRequest] = useState(null)
+  const [clipboardRing, setClipboardRing] = useState(() => loadClipboardRing())
+  const editStacksRef = useRef(new Map())
+  const [editHistVersion, setEditHistVersion] = useState(0)
+  const navHistoryRef = useRef([])
+  const navigateBackRef = useRef(null)
+  const pushNavLocation = useCallback((loc) => {
+    if (!loc?.path) return
+    const list = navHistoryRef.current
+    const last = list[list.length - 1]
+    if (last && last.path === loc.path && last.offset === (loc.offset || 0) && last.line === (loc.line || 0)) return
+    list.push({ path: loc.path, offset: loc.offset || 0, line: loc.line || 0 })
+    if (list.length > 50) list.shift()
+  }, [])
   const [search, setSearch] = useState('')
   const [hits, setHits] = useState([])
   const [messages, setMessages] = useState([])
@@ -699,6 +867,10 @@ export default function App() {
     ...loadVault()
   }))
   const [workspace, setWorkspace] = useState({ name: null, root: null })
+  const [openProjects, setOpenProjects] = useState([])
+  const openProjectsRef = useRef([])
+  openProjectsRef.current = openProjects
+  const activeStateRef = useRef(null)
   const [webDirHandle, setWebDirHandle] = useState(null)
   const [virtualFiles, setVirtualFiles] = useState(null)
   const folderInputRef = useRef(null)
@@ -810,11 +982,30 @@ export default function App() {
   const [copiedMsgIdx, setCopiedMsgIdx] = useState(null)
   const [speakingIdx, setSpeakingIdx] = useState(null)
   const [settings, setSettings] = useState(() => loadSettings())
+  const isWinterDark = normalizeWorkbenchTheme(settings.workbenchTheme) === 'winter-dark'
+  const showLineNumbers = settings.editorLineNumbers !== false
+  const toggleLineNumbers = useCallback(() => {
+    setSettings((prev) => {
+      const next = { ...prev, editorLineNumbers: !(prev.editorLineNumbers !== false) }
+      saveSettings(next)
+      return next
+    })
+  }, [])
+  const toggleAmbientGlass = useCallback(() => {
+    setSettings((prev) => {
+      const next = { ...prev, ambientGlassEnabled: !(prev.ambientGlassEnabled !== false) }
+      saveSettings(next)
+      return next
+    })
+  }, [])
   // Keyboard shortcuts (Settings → Keymap): resolved bindings + display helpers for tooltips/menus
   const keymapBindings = useMemo(() => resolveKeymap(settings.keymap), [settings.keymap])
   const kb = (id) => {
     const binding = keymapBindings[id]?.[0]
-    return binding ? (binding === DOUBLE_SHIFT ? 'Double Shift' : binding) : ''
+    if (!binding) return ''
+    if (binding === DOUBLE_SHIFT) return 'Double Shift'
+    if (binding === DOUBLE_ALT) return 'Double Alt'
+    return binding
   }
   const kbHint = (id) => (kb(id) ? ` (${kb(id)})` : '')
   const doubleShiftRef = useRef(null)
@@ -938,17 +1129,24 @@ export default function App() {
     URL.revokeObjectURL(url)
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settings.theme) {
       document.documentElement.setAttribute('data-theme', settings.theme)
     }
     document.documentElement.setAttribute('data-workbench-theme', normalizeWorkbenchTheme(settings.workbenchTheme))
-  }, [settings.theme, settings.workbenchTheme])
+    const glassOn = settings.ambientGlassEnabled !== false
+    const glassBackdrop = settings.ambientGlassBackdrop === 'focus-leopard' ? 'focus-leopard' : 'obsidian-wave'
+    const rawOpacity = Number(settings.ambientGlassOpacity)
+    const glassOpacity = Number.isFinite(rawOpacity) ? Math.min(0.32, Math.max(0.03, rawOpacity)) : 0.12
+    document.documentElement.setAttribute('data-ambient-glass', glassOn ? 'on' : 'off')
+    document.documentElement.setAttribute('data-ambient-backdrop', glassBackdrop)
+    document.documentElement.style.setProperty('--ambient-glass-opacity', String(glassOpacity))
+  }, [settings.theme, settings.workbenchTheme, settings.ambientGlassEnabled, settings.ambientGlassBackdrop, settings.ambientGlassOpacity])
 
   // Share the IDE theme (accent, fonts, wallpaper) with Pulse Studio / Dashboard.
   const sendPulseTheme = useCallback(() => {
     const ide = normalizeWorkbenchTheme(settings.workbenchTheme)
-    const PULSE_MAP = { glass: 'glass', light: 'light', liquid: 'apple-dark', 'mono-graphite': 'dark', 'mono-slate': 'dark', 'mono-ink': 'dark', 'mono-stone': 'dark' }
+    const PULSE_MAP = { glass: 'glass', light: 'light', liquid: 'apple-dark', 'winter-dark': 'dark', raycast: 'dark', linear: 'dark', 'mono-graphite': 'dark', 'mono-slate': 'dark', 'mono-ink': 'dark', 'mono-stone': 'dark' }
     const root = getComputedStyle(document.documentElement)
     const appEl = document.querySelector('.app')
     const app = appEl ? getComputedStyle(appEl) : root
@@ -1455,6 +1653,58 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
 
   const current = tabs.find((t) => t.path === active)
   workspaceRef.current = workspace
+  activeStateRef.current = {
+    workspace,
+    tree,
+    openDirs,
+    tabs,
+    active,
+    dirty,
+    launchTarget,
+    launchCatalog,
+    webDirHandle,
+    virtualFiles
+  }
+
+  const isDirtyInMap = (tab, dirtyMap = dirty) => dirtyMap[tab.path] === true || (
+    typeof dirtyMap[tab.path] === 'string' && dirtyMap[tab.path] !== tab.content
+  )
+
+  const persistOpenProjectsList = (list, activeRoot) => {
+    try {
+      const serializable = list
+        .filter((item) => item?.root && !item.webDirHandle && !item.virtualFiles)
+        .map((item) => ({ name: item.name, root: item.root }))
+      localStorage.setItem('aether.openProjects', JSON.stringify(serializable))
+      localStorage.setItem('aether.lastProject', activeRoot && !/^(?:local|virtual):/.test(activeRoot) ? activeRoot : '')
+    } catch {}
+  }
+
+  const snapshotActiveProject = (list = openProjectsRef.current) => {
+    const snap = activeStateRef.current
+    const activeRoot = snap?.workspace?.root
+    if (!activeRoot) return list
+    const updatedEntry = {
+      root: activeRoot,
+      name: snap.workspace.name || activeRoot.split(/[/\\]/).pop() || 'Project',
+      tree: snap.tree,
+      openDirs: snap.openDirs,
+      tabs: snap.tabs,
+      active: snap.active,
+      dirty: snap.dirty,
+      launchTarget: snap.launchTarget,
+      launchCatalog: snap.launchCatalog,
+      webDirHandle: snap.webDirHandle,
+      virtualFiles: snap.virtualFiles
+    }
+    const idx = list.findIndex((item) => item.root === activeRoot)
+    if (idx >= 0) {
+      const copy = list.slice()
+      copy[idx] = updatedEntry
+      return copy
+    }
+    return [...list, updatedEntry]
+  }
 
   const switchMode = (next) => {
     setMode(next === 'agent' ? 'agent' : 'editor')
@@ -1495,35 +1745,93 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   const loadWorkspace = useCallback(async (signal) => {
     try {
       const remembered = localStorage.getItem('aether.lastProject')
-      if (remembered === '') return
+      let savedList = []
+      try {
+        const rawList = JSON.parse(localStorage.getItem('aether.openProjects') || '[]')
+        if (Array.isArray(rawList)) {
+          savedList = rawList.filter((item) => typeof item?.root === 'string' && item.root)
+        }
+      } catch {}
+
+      if (remembered === '' && savedList.length === 0) return
+
       const response = await fetch('/api/workspace', { signal })
       if (!response.ok) return
-      let project = await response.json()
-      if (remembered && remembered !== project.root) {
-        const reopened = await fetch('/api/workspace', {
+      let serverProject = await response.json()
+
+      const candidates = []
+      const seen = new Set()
+      for (const item of savedList) {
+        if (!seen.has(item.root)) {
+          seen.add(item.root)
+          candidates.push(item)
+        }
+      }
+      if (remembered && !seen.has(remembered)) {
+        seen.add(remembered)
+        candidates.unshift({ name: remembered.split(/[/\\]/).pop() || 'Project', root: remembered })
+      }
+      if (serverProject?.root && !seen.has(serverProject.root)) {
+        seen.add(serverProject.root)
+        candidates.push({ name: serverProject.name || 'workspace', root: serverProject.root })
+      }
+      if (!candidates.length || signal.aborted || workspaceRef.current?.root) return
+
+      const loadedEntries = await Promise.all(candidates.map(async (item) => {
+        try {
+          const treeRes = await fetch('/api/tree?project=' + encodeURIComponent(item.root), { signal })
+          if (!treeRes.ok) return null
+          const restoredTree = await treeRes.json()
+          return {
+            root: item.root,
+            name: item.name || restoredTree?.name || item.root.split(/[/\\]/).pop() || 'Project',
+            tree: restoredTree,
+            openDirs: new Set(['']),
+            tabs: [],
+            active: '',
+            dirty: {},
+            launchTarget: '',
+            launchCatalog: { applications: [], jdks: [] },
+            webDirHandle: null,
+            virtualFiles: null
+          }
+        } catch {
+          return null
+        }
+      }))
+
+      const validEntries = loadedEntries.filter(Boolean)
+      if (!validEntries.length || signal.aborted || workspaceRef.current?.root) return
+
+      const targetEntry = validEntries.find((e) => e.root === remembered)
+        || validEntries.find((e) => e.root === serverProject?.root)
+        || validEntries[0]
+
+      if (targetEntry.root !== serverProject?.root) {
+        await fetch('/api/workspace', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: remembered, includeTree: true }),
+          body: JSON.stringify({ path: targetEntry.root, includeTree: false }),
           signal
-        })
-        if (!reopened.ok) {
-          if (!signal.aborted) setImportNotice('The last project could not be reopened. Choose a folder to continue.')
-          return
-        }
-        project = await reopened.json()
+        }).catch(() => {})
       }
-      if (!project.root || signal.aborted || workspaceRef.current?.root) return
-      const treeResponse = project.tree ? null : await fetch('/api/tree', { signal })
-      const restoredTree = project.tree || (treeResponse.ok ? await treeResponse.json() : null)
-      const file = await restoreLastFile(project.root, signal)
+
+      const file = await restoreLastFile(targetEntry.root, signal)
+      if (file) {
+        targetEntry.tabs = [file]
+        targetEntry.active = file.path
+      }
+
       if (!signal.aborted && !workspaceRef.current?.root) {
-        setWorkspace({ name: project.name || 'workspace', root: project.root })
-        setTree(restoredTree)
-        if (file) {
-          setTabs([file])
-          setActive(file.path)
-          if (new URLSearchParams(window.location.search).get('mode') !== 'chat') setPane('editor')
-        }
+        setOpenProjects(validEntries)
+        setWorkspace({ name: targetEntry.name, root: targetEntry.root })
+        setTree(targetEntry.tree)
+        setOpenDirs(targetEntry.openDirs)
+        setTabs(targetEntry.tabs)
+        setActive(targetEntry.active)
+        setDirty({})
+        persistOpenProjectsList(validEntries, targetEntry.root)
+        if (file && new URLSearchParams(window.location.search).get('mode') !== 'chat') setPane('editor')
       }
     } catch {
       if (!signal.aborted && !workspaceRef.current?.root) setImportNotice('The workspace server could not be reached.')
@@ -1566,6 +1874,12 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         if (mode === 'chat') return false
         setSearchEverywhere(true)
         return true
+      case 'navigateBack':
+        return Boolean(navigateBackRef.current?.())
+      case 'undo':
+        return Boolean(undoRef.current?.())
+      case 'redo':
+        return Boolean(redoRef.current?.())
       case 'saveFile':
         if (mode === 'chat' || !current) return false
         saveFile()
@@ -1647,7 +1961,12 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         return
       }
       if (e.defaultPrevented) return
+      const target = e.target
+      const inNonEditorInput = target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) &&
+        !target.closest?.('.code-editor-frame')
       const action = actionForEvent(e, keymapBindings, 'global')
+      if ((action === 'undo' || action === 'redo') && inNonEditorInput) return
       if (action && runGlobalAction(action)) e.preventDefault()
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -1671,34 +1990,92 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
 
   useEffect(() => {
     const q = search.trim()
-    if (q.length < 2) {
+    if (!q) {
       setHits([])
       return
     }
+    const lower = q.toLowerCase()
+    const collectLocalFileHits = () => {
+      const seen = new Set()
+      const local = []
+      const pushFile = (p, projectRoot = '', projectName = '') => {
+        const key = `${projectRoot}::${p}`
+        if (!p || seen.has(key)) return
+        seen.add(key)
+        const norm = p.replace(/\\/g, '/')
+        const idx = norm.lastIndexOf('/')
+        const name = idx >= 0 ? norm.slice(idx + 1) : norm
+        const folder = idx >= 0 ? norm.slice(0, idx) : ''
+        if (name.toLowerCase().includes(lower) || norm.toLowerCase().includes(lower)) {
+          const prefix = projectName && projectRoot !== workspace.root ? `[${projectName}] ` : ''
+          local.push({
+            type: 'file',
+            path: p,
+            name,
+            line: 1,
+            projectRoot: projectRoot || workspace.root || '',
+            projectName,
+            preview: prefix + (folder || 'Project root')
+          })
+        }
+      }
+      const walk = (n, projectRoot = '', projectName = '') => {
+        if (!n) return
+        if (n.type === 'file') pushFile(n.path, projectRoot, projectName)
+        else n.children?.forEach((c) => walk(c, projectRoot, projectName))
+      }
+      walk(tree, workspace.root, workspace.name)
+      tabs.forEach((t) => pushFile(t.path, workspace.root, workspace.name))
+      for (const proj of openProjects) {
+        if (proj.root === workspace.root) continue
+        walk(proj.tree, proj.root, proj.name)
+        proj.tabs?.forEach((t) => pushFile(t.path, proj.root, proj.name))
+      }
+      return local.slice(0, 40)
+    }
+
+    const immediate = collectLocalFileHits()
+    if (immediate.length) setHits(immediate)
+
+    const controller = new AbortController()
     const t = setTimeout(async () => {
       if (webDirHandle) {
         try {
           const results = await searchInHandle(webDirHandle, q)
-          setHits(results)
+          if (!controller.signal.aborted) setHits(results)
         } catch {
-          setHits([])
+          if (!controller.signal.aborted) setHits(immediate)
         }
       } else if (virtualFiles) {
         const results = []
         for (const [path, file] of virtualFiles) {
-          if (path.toLowerCase().includes(q.toLowerCase())) results.push({ path, line: 1, preview: file.name })
+          if (file.name.toLowerCase().includes(lower) || path.toLowerCase().includes(lower)) {
+            results.push({ type: 'file', path, name: file.name, line: 1, preview: path.includes('/') ? path.split('/').slice(0, -1).join('/') : 'Project root' })
+          }
           if (results.length >= 40) break
         }
-        setHits(results)
+        if (!controller.signal.aborted) setHits(results)
       } else {
-        fetch(`/api/search?q=${encodeURIComponent(q)}`)
+        fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal })
           .then((r) => r.json())
-          .then((d) => setHits(d.results || []))
-          .catch(() => setHits([]))
+          .then((d) => {
+            if (controller.signal.aborted) return
+            const fileHits = Array.isArray(d.files) ? d.files : []
+            const contentHits = Array.isArray(d.results) ? d.results : []
+            const seenFiles = new Set(fileHits.map((f) => `${workspace.root}::${f.path}`))
+            const mergedFiles = [...fileHits, ...immediate.filter((f) => !seenFiles.has(`${f.projectRoot || workspace.root}::${f.path}`))]
+            setHits([...mergedFiles, ...contentHits])
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) setHits(immediate)
+          })
       }
-    }, 220)
-    return () => clearTimeout(t)
-  }, [search, webDirHandle, virtualFiles])
+    }, 160)
+    return () => {
+      clearTimeout(t)
+      controller.abort()
+    }
+  }, [search, webDirHandle, virtualFiles, tree, tabs])
 
   const toggleDir = useCallback((p) => {
     expandingProject.current = null
@@ -1780,32 +2157,138 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     }
   }, [webDirHandle, virtualFiles, tabs])
 
-  const updateContent = (value) => {
-    setTabs((prev) => prev.map((t) => (t.path === active ? { ...t, content: value } : t)))
-    setDirty((d) => ({ ...d, [active]: d[active] ?? current.content }))
+  const tabsRef = useRef(tabs)
+  tabsRef.current = tabs
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const caretOffsetRef = useRef(0)
+  caretOffsetRef.current = caretState.path === active ? caretState.offset : 0
+  const undoRef = useRef(null)
+  const redoRef = useRef(null)
+
+  const findDiffOffset = (prevStr = '', nextStr = '') => {
+    const len = Math.min(prevStr.length, nextStr.length)
+    let i = 0
+    while (i < len && prevStr.charCodeAt(i) === nextStr.charCodeAt(i)) i++
+    return i
+  }
+
+  const updateContent = (value, meta = {}) => {
+    const targetPath = activeRef.current
+    const prevTab = tabsRef.current.find((t) => t.path === targetPath)
+    const prevValue = prevTab?.content ?? ''
+    if (prevTab && prevValue !== value && !meta.skipHistory) {
+      let stack = editStacksRef.current.get(targetPath)
+      if (!stack) {
+        stack = { undo: [], redo: [] }
+        editStacksRef.current.set(targetPath, stack)
+      }
+      const now = Date.now()
+      const diffOffset = findDiffOffset(prevValue, value)
+      const prevOffset = typeof meta.offset === 'number'
+        ? Math.min(prevValue.length, Math.max(0, meta.offset))
+        : diffOffset
+      const last = stack.undo[stack.undo.length - 1]
+      const deltaLen = Math.abs(value.length - prevValue.length)
+      const touchedBoundary = /\s/.test(value[diffOffset] || prevValue[diffOffset] || '')
+      const canCoalesce = Boolean(
+        last &&
+        !meta.force &&
+        deltaLen === 1 &&
+        !touchedBoundary &&
+        (now - (last.afterTs || last.ts)) < 550
+      )
+      if (canCoalesce) {
+        last.afterTs = now
+      } else {
+        stack.undo.push({ content: prevValue, offset: prevOffset, ts: now, afterTs: now })
+        if (stack.undo.length > 100) stack.undo.shift()
+      }
+      stack.redo = []
+      setEditHistVersion((v) => v + 1)
+    }
+    setTabs((prev) => prev.map((t) => (t.path === targetPath ? { ...t, content: value } : t)))
+    if (prevTab) {
+      setDirty((d) => ({ ...d, [targetPath]: d[targetPath] ?? prevTab.content }))
+    }
     setEditorNotice('')
   }
+
+  const undoLastChange = useCallback(() => {
+    const targetPath = activeRef.current
+    const curTab = tabsRef.current.find((t) => t.path === targetPath)
+    if (curTab) {
+      const stack = editStacksRef.current.get(targetPath)
+      if (stack?.undo?.length) {
+        const prevEntry = stack.undo.pop()
+        stack.redo.push({
+          content: curTab.content,
+          offset: caretOffsetRef.current || findDiffOffset(curTab.content, prevEntry.content),
+          ts: Date.now()
+        })
+        setEditHistVersion((v) => v + 1)
+        setTabs((prev) => prev.map((t) => (t.path === targetPath ? { ...t, content: prevEntry.content } : t)))
+        setEditorNotice('Reverted last change')
+        setTimeout(() => {
+          setEditorJump({ path: targetPath, offset: prevEntry.offset, at: Date.now() })
+        }, 0)
+        return true
+      }
+    }
+    if (navHistoryRef.current.length > 0 && navigateBackRef.current) {
+      void navigateBackRef.current()
+      setEditorNotice('Reverted to last move')
+      return true
+    }
+    return false
+  }, [])
+  undoRef.current = undoLastChange
+
+  const redoLastChange = useCallback(() => {
+    const targetPath = activeRef.current
+    const curTab = tabsRef.current.find((t) => t.path === targetPath)
+    if (!curTab) return false
+    const stack = editStacksRef.current.get(targetPath)
+    if (!stack?.redo?.length) return false
+    const nextEntry = stack.redo.pop()
+    stack.undo.push({
+      content: curTab.content,
+      offset: caretOffsetRef.current || findDiffOffset(curTab.content, nextEntry.content),
+      ts: Date.now(),
+      afterTs: Date.now()
+    })
+    setEditHistVersion((v) => v + 1)
+    setTabs((prev) => prev.map((t) => (t.path === targetPath ? { ...t, content: nextEntry.content } : t)))
+    setEditorNotice('Redid change')
+    setTimeout(() => {
+      setEditorJump({ path: targetPath, offset: nextEntry.offset, at: Date.now() })
+    }, 0)
+    return true
+  }, [])
+  redoRef.current = redoLastChange
 
   const saveFile = async () => {
     if (!current || savingRef.current) return false
     savingRef.current = true
     const savingWorkspace = workspaceRef.current
+    const savedPath = current.path
+    const savedContent = current.content
     setEditorNotice('Saving…')
     try {
       if (!workspace.root || virtualFiles) {
-        const url = URL.createObjectURL(new Blob([current.content], { type: 'text/plain' }))
+        const url = URL.createObjectURL(new Blob([savedContent], { type: 'text/plain' }))
         const link = document.createElement('a')
         link.href = url
-        link.download = current.path.split('/').pop()
+        link.download = savedPath.split('/').pop()
         link.click()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
       } else if (webDirHandle) {
-        await writeFileToHandle(webDirHandle, current.path, current.content)
+        await writeFileToHandle(webDirHandle, savedPath, savedContent)
       } else {
         const response = await fetch('/api/file', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: current.path, content: current.content })
+          body: JSON.stringify({ path: savedPath, content: savedContent })
         })
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
@@ -1813,8 +2296,39 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         }
       }
       if (workspaceRef.current !== savingWorkspace) return false
-      setDirty((prev) => ({ ...prev, [current.path]: current.content }))
-      setEditorNotice(!workspace.root || virtualFiles ? 'Downloaded' : 'Saved')
+      setDirty((prev) => ({ ...prev, [savedPath]: savedContent }))
+
+      // Auto-rename .java file if its public class/interface/enum/record was renamed
+      let finalNotice = !workspace.root || virtualFiles ? 'Downloaded' : 'Saved'
+      if (savingWorkspace?.root && !webDirHandle && !virtualFiles && savedPath.endsWith('.java')) {
+        const publicType = detectPublicJavaTypeName(savedContent)
+        const currentStem = savedPath.split('/').pop().slice(0, -5)
+        if (publicType && publicType !== currentStem) {
+          const parent = parentFolder(savedPath)
+          const newPath = parent ? `${parent}/${publicType}.java` : `${publicType}.java`
+          try {
+            const renameRes = await fetch('/api/file/rename', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                oldPath: savedPath,
+                newPath,
+                project: savingWorkspace.root,
+                renameJavaClass: false
+              })
+            })
+            const renameData = await renameRes.json().catch(() => null)
+            if (renameRes.ok && workspaceRef.current === savingWorkspace) {
+              syncMovedPaths(savedPath, renameData?.path || newPath, savingWorkspace)
+              finalNotice = `Saved & renamed file to '${publicType}.java'`
+            } else if (renameRes.status === 409) {
+              finalNotice = `Saved · '${publicType}.java' already exists`
+            }
+          } catch {}
+        }
+      }
+
+      setEditorNotice(finalNotice)
       if (webDirHandle) {
         await buildTreeFromHandle(webDirHandle).then(setTree).catch(() => {})
       } else if (workspace.root && !virtualFiles) {
@@ -1827,6 +2341,44 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       return false
     } finally {
       savingRef.current = false
+    }
+  }
+
+  const renameActiveJavaFileTo = async (className) => {
+    if (!current || !canCreateInProject || !current.path.endsWith('.java') || !className) return
+    const openedWorkspace = workspaceRef.current
+    const oldPath = current.path
+    const parent = parentFolder(oldPath)
+    const newPath = parent ? `${parent}/${className}.java` : `${className}.java`
+    if (newPath === oldPath) return
+    try {
+      if (isDirty(current)) {
+        const saveRes = await fetch('/api/file', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: oldPath, content: current.content })
+        })
+        if (!saveRes.ok) throw new Error('Could not save file before renaming.')
+        setDirty((prev) => ({ ...prev, [oldPath]: current.content }))
+      }
+      const response = await fetch('/api/file/rename', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          oldPath,
+          newPath,
+          project: openedWorkspace?.root,
+          renameJavaClass: false
+        })
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Could not rename file.')
+      if (workspaceRef.current !== openedWorkspace) return
+      syncMovedPaths(oldPath, data?.path || newPath, openedWorkspace)
+      await reloadMavenTree()
+      setEditorNotice(`Renamed file to '${className}.java'`)
+    } catch (err) {
+      if (workspaceRef.current === openedWorkspace) setEditorNotice(err.message)
     }
   }
 
@@ -1870,28 +2422,188 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     saveVault(next)
   }
 
+  const activateProject = async (targetRoot, { openPath = '', overrideList = null } = {}) => {
+    if (!targetRoot) return
+    if (targetRoot === workspaceRef.current?.root && !overrideList) {
+      if (openPath) await openFile(openPath)
+      return
+    }
+    const baseList = overrideList || snapshotActiveProject()
+    const targetIdx = baseList.findIndex((item) => item.root === targetRoot)
+    if (targetIdx < 0) return
+    const target = { ...baseList[targetIdx] }
+
+    if (!target.webDirHandle && !target.virtualFiles) {
+      try {
+        const res = await fetch('/api/workspace', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: target.root, includeTree: !target.tree }),
+          signal: AbortSignal.timeout(10000)
+        })
+        if (res.ok) {
+          const data = await res.json().catch(() => null)
+          if (data?.tree && !target.tree) target.tree = data.tree
+        }
+      } catch {}
+    }
+
+    let nextTabs = Array.isArray(target.tabs) ? target.tabs : []
+    let nextActive = target.active || ''
+    if (openPath) {
+      if (nextTabs.some((t) => t.path === openPath)) {
+        nextActive = openPath
+      } else {
+        try {
+          let content = null
+          if (target.webDirHandle) {
+            const res = await readFileFromHandle(target.webDirHandle, openPath)
+            content = res.content
+          } else if (target.virtualFiles && target.virtualFiles.has(openPath)) {
+            content = await target.virtualFiles.get(openPath).text()
+          } else {
+            const res = await fetch(`/api/file?path=${encodeURIComponent(openPath)}&project=${encodeURIComponent(target.root)}`)
+            const data = await res.json()
+            if (data?.type === 'file') content = data.content
+          }
+          if (typeof content === 'string') {
+            nextTabs = [...nextTabs, { path: openPath, content }]
+            nextActive = openPath
+          }
+        } catch (err) {
+          setImportNotice('Could not open file: ' + err.message)
+        }
+      }
+    }
+
+    target.tabs = nextTabs
+    target.active = nextActive
+    const nextList = baseList.slice()
+    nextList[targetIdx] = target
+
+    setOpenProjects(nextList)
+    setMessages((prev) => prev.filter((message) => message.role !== 'proposal'))
+    setWebDirHandle(target.webDirHandle || null)
+    setVirtualFiles(target.virtualFiles || null)
+    setWorkspace({ name: target.name, root: target.root })
+    setTree(target.tree || null)
+    setOpenDirs(target.openDirs instanceof Set ? target.openDirs : new Set(target.openDirs || ['']))
+    setTabs(nextTabs)
+    setActive(nextActive)
+    setDirty(target.dirty || {})
+    setLaunchTarget(target.launchTarget || '')
+    setLaunchCatalog(target.launchCatalog || { applications: [], jdks: [] })
+    setHits([])
+    setSearch('')
+    setSelectedTreePath(openPath || '')
+    setPendingDelete(null)
+    setTransferDialog(null)
+    setEditorNotice('')
+    setImportNotice('')
+    setLeftOpen(true)
+    setPane(!nextActive && window.innerWidth <= 860 ? 'files' : 'editor')
+    persistOpenProjectsList(nextList, target.root)
+  }
+
+  const toggleProjectDir = (projectRoot, dirPath) => {
+    if (projectRoot === workspaceRef.current?.root) {
+      toggleDir(dirPath)
+      return
+    }
+    setOpenProjects((prev) => prev.map((item) => {
+      if (item.root !== projectRoot) return item
+      const nextDirs = new Set(item.openDirs instanceof Set ? item.openDirs : (item.openDirs || ['']))
+      if (nextDirs.has(dirPath)) nextDirs.delete(dirPath)
+      else nextDirs.add(dirPath)
+      return { ...item, openDirs: nextDirs }
+    }))
+  }
+
+  const loadInactiveProjectDirectory = async (projectEntry, dirPath, signal) => {
+    let children
+    if (projectEntry.webDirHandle) {
+      const directory = await buildTreeFromHandle(projectEntry.webDirHandle, dirPath, 0, 1)
+      children = directory.children
+    } else {
+      const response = await fetch(`/api/file?path=${encodeURIComponent(dirPath)}&project=${encodeURIComponent(projectEntry.root)}`, { signal })
+      if (!response.ok) throw new Error('Could not load folder')
+      const directory = await response.json()
+      if (directory.type !== 'dir' || directory.path !== dirPath || !Array.isArray(directory.entries)) {
+        throw new Error('Unexpected folder response')
+      }
+      children = directory.entries.sort((a, b) =>
+        a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1
+      )
+    }
+    if (signal.aborted) return
+    function updateFolder(node) {
+      if (!node || node.type !== 'dir') return node
+      if (node.path === dirPath) {
+        return { ...node, children: node.children?.length ? node.children : children, directoryLoaded: true }
+      }
+      if (!node.path || dirPath.startsWith(node.path + '/')) {
+        return { ...node, children: node.children?.map(updateFolder) }
+      }
+      return node
+    }
+    setOpenProjects((prev) => prev.map((item) => (
+      item.root === projectEntry.root ? { ...item, tree: updateFolder(item.tree) } : item
+    )))
+  }
+
   const openProject = ({ project, tree, handle = null, files = null, restoredFile = null }) => {
     workspaceRestore.current?.abort()
-    try { localStorage.setItem('aether.lastProject', handle || files ? '' : project.root) } catch {}
+    const snapped = snapshotActiveProject()
+    const existingIdx = snapped.findIndex((item) => item.root === project.root)
+    if (existingIdx >= 0) {
+      const existing = snapped[existingIdx]
+      const updated = {
+        ...existing,
+        name: project.name || existing.name,
+        tree: tree || existing.tree,
+        webDirHandle: handle ?? existing.webDirHandle,
+        virtualFiles: files ?? existing.virtualFiles
+      }
+      const nextList = snapped.slice()
+      nextList[existingIdx] = updated
+      void activateProject(project.root, { openPath: restoredFile?.path || '', overrideList: nextList })
+      return
+    }
+
+    const newEntry = {
+      root: project.root,
+      name: project.name,
+      tree,
+      openDirs: new Set(['']),
+      tabs: restoredFile ? [restoredFile] : [],
+      active: restoredFile?.path || '',
+      dirty: {},
+      launchTarget: '',
+      launchCatalog: { applications: [], jdks: [] },
+      webDirHandle: handle,
+      virtualFiles: files
+    }
+    const nextList = [...snapped, newEntry]
+    setOpenProjects(nextList)
     setMessages((prev) => prev.filter((message) => message.role !== 'proposal'))
     setWebDirHandle(handle)
     setVirtualFiles(files)
     setWorkspace(project)
     setTree(tree)
-    setTabs(restoredFile ? [restoredFile] : [])
-    setActive(restoredFile?.path || '')
+    setTabs(newEntry.tabs)
+    setActive(newEntry.active)
     setDirty({})
     setHits([])
     setSearch('')
-    setOpenDirs(new Set(['']))
+    setOpenDirs(newEntry.openDirs)
     setLeftOpen(true)
     setEditorNotice('')
     setImportNotice('')
     setPane(!restoredFile && window.innerWidth <= 860 ? 'files' : 'editor')
+    persistOpenProjectsList(nextList, project.root)
   }
 
   const importFiles = (input) => {
-    if (!canLeaveWorkspace()) return
     setImportNotice('')
     input.current?.click()
   }
@@ -1905,7 +2617,6 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       importFiles(folderInputRef)
       return
     }
-    if (!canLeaveWorkspace()) return
     setImportNotice('')
     try {
       const handle = await pickNativeDirectory()
@@ -1946,11 +2657,29 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     } catch {}
   }
 
-  const closeProject = async (forget = false) => {
-    if (!canLeaveWorkspace()) return
+  const closeProject = async (forget = false, targetRoot = workspaceRef.current?.root) => {
+    if (!targetRoot) return
+    const snapped = snapshotActiveProject()
+    const target = snapped.find((item) => item.root === targetRoot)
+    if (!target) return
+    const hasUnsaved = (target.tabs || []).some((tab) => isDirtyInMap(tab, target.dirty || {}))
+    if (hasUnsaved && !window.confirm(`Discard unsaved files in '${target.name}' and close project?`)) return
+
     workspaceRestore.current?.abort()
-    if (forget) forgetRecentProject(workspace.root)
-    try { localStorage.setItem('aether.lastProject', '') } catch {}
+    if (forget) forgetRecentProject(target.root)
+    const remaining = snapped.filter((item) => item.root !== target.root)
+    if (remaining.length > 0) {
+      if (target.root === workspaceRef.current?.root) {
+        await activateProject(remaining[0].root, { overrideList: remaining })
+      } else {
+        setOpenProjects(remaining)
+        persistOpenProjectsList(remaining, workspaceRef.current?.root)
+      }
+      return
+    }
+
+    setOpenProjects([])
+    persistOpenProjectsList([], '')
     setMessages((prev) => prev.filter((message) => message.role !== 'proposal'))
     setWebDirHandle(null)
     setVirtualFiles(null)
@@ -2009,7 +2738,13 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   const selectFolder = async (requested = folderPath) => {
     if (webPulse) return openLocalFolder()
     const path = requested.trim()
-    if (!path || openingFolder || !canLeaveWorkspace()) return
+    if (!path || openingFolder) return
+    const existing = openProjectsRef.current.find((item) => item.root === path)
+    if (existing) {
+      setFolderOpen(false)
+      await activateProject(existing.root)
+      return
+    }
     workspaceRestore.current?.abort()
     browseRequest.current++
     setOpeningFolder(true)
@@ -2049,7 +2784,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       setImportNotice('Creating a new project needs the desktop app or the local server.')
       return
     }
-    if (openingFolder || !canLeaveWorkspace()) return
+    if (openingFolder) return
     const home = await fetch('/api/workspace').then((r) => r.json()).then((d) => d.home || '').catch(() => '')
     const sep = home.includes('\\') ? '\\' : '/'
     setNewProjectForm({ name: 'MyJavaApp', parent: home ? home.replace(/[\\/]+$/, '') + sep + 'AetherProjects' : '', error: '', busy: false })
@@ -2231,11 +2966,19 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     setEditorNotice('Agent proposal · Review and save')
   }
 
+  const prevActiveForLaunchRef = useRef('')
+  const prevActiveMainPathRef = useRef('')
+
   useEffect(() => {
     setLaunchTarget('')
     setLaunchRequest(null)
     setLaunchCatalog({ applications: [], jdks: [] })
     setLaunchCatalogError('')
+    prevActiveForLaunchRef.current = ''
+    prevActiveMainPathRef.current = ''
+    setFileClipboard(null)
+    setSelectedTreePath('')
+    setTransferDialog(null)
   }, [workspace.root])
 
   useEffect(() => {
@@ -2258,8 +3001,136 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     return () => controller.abort()
   }, [workspace.root, webDirHandle, virtualFiles, tree])
 
+  useEffect(() => {
+    if (!workspace.root || webDirHandle || virtualFiles || !tree) {
+      setProjectJavaClasses([])
+      return
+    }
+    const controller = new AbortController()
+    fetch('/api/java/index?project=' + encodeURIComponent(workspace.root), { signal: controller.signal, cache: 'no-store' })
+      .then((res) => res.ok ? res.json() : null)
+      .then((data) => {
+        if (data?.classes && !controller.signal.aborted) setProjectJavaClasses(data.classes)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [workspace.root, webDirHandle, virtualFiles, tree])
+
+  const sendEditorCommand = useCallback((type) => {
+    if (!activeRef.current) return
+    setEditorCommandRequest({ type, path: activeRef.current, at: Date.now() })
+  }, [])
+
+  const toggleEditorTabSize = useCallback(() => {
+    setSettings((prev) => {
+      const cur = prev.editorTabSize || 2
+      const next = { ...prev, editorTabSize: cur === 4 ? 2 : 4 }
+      saveSettings(next)
+      return next
+    })
+  }, [])
+
+  const toggleLineEndings = useCallback(() => {
+    const curTab = tabsRef.current.find((t) => t.path === activeRef.current)
+    if (!curTab) return
+    const hasCrlf = curTab.content.includes('\r\n')
+    const next = hasCrlf
+      ? curTab.content.replace(/\r\n/g, '\n')
+      : curTab.content.replace(/\r?\n/g, '\r\n')
+    if (next !== curTab.content) {
+      updateContent(next, { force: true })
+      setEditorNotice(`Line separator set to ${hasCrlf ? 'LF' : 'CRLF'}`)
+    }
+  }, [])
+
+  const collectJavaPathsUnderNode = useCallback((node) => {
+    if (!node) return []
+    if (node.type === 'file') return node.path.endsWith('.java') ? [node.path] : []
+    const out = []
+    const walk = (n) => {
+      if (!n) return
+      if (n.type === 'file') {
+        if (n.path.endsWith('.java')) out.push(n.path)
+      } else if (n.children) {
+        n.children.forEach(walk)
+      }
+    }
+    walk(node)
+    return out
+  }, [])
+
+  const runBatchJavaTransform = useCallback(async (node, mode) => {
+    const label = mode === 'format' ? 'Reformat Code' : 'Optimize Imports'
+    if (node?.type === 'file' && node.path === activeRef.current) {
+      sendEditorCommand(mode === 'format' ? 'formatCode' : 'optimizeImports')
+      return
+    }
+    const targets = collectJavaPathsUnderNode(node)
+    if (!targets.length) {
+      setImportNotice(`No Java files found in ${node?.name || 'selection'}.`)
+      return
+    }
+    if (!workspace.root || webDirHandle || virtualFiles) {
+      setImportNotice(`${label} for background files requires a local project workspace.`)
+      return
+    }
+    let changed = 0
+    for (const filePath of targets) {
+      try {
+        const openTab = tabsRef.current.find((t) => t.path === filePath)
+        let source = openTab?.content
+        if (typeof source !== 'string') {
+          const r = await fetch(`/api/file?path=${encodeURIComponent(filePath)}`)
+          if (!r.ok) continue
+          const d = await r.json()
+          if (d.type !== 'file') continue
+          source = d.content
+        }
+        let nextSource = source
+        if (mode === 'format') {
+          const fmtRes = await fetch('/api/java/format', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source })
+          })
+          const fmtData = await fmtRes.json().catch(() => null)
+          if (fmtRes.ok && typeof fmtData?.source === 'string') nextSource = fmtData.source
+        } else {
+          nextSource = optimizeJavaImports(source)
+        }
+        if (nextSource !== source) {
+          const saveRes = await fetch('/api/file', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: filePath, content: nextSource })
+          })
+          if (saveRes.ok) {
+            changed++
+            if (openTab) {
+              setTabs((prev) => prev.map((t) => (t.path === filePath ? { ...t, content: nextSource } : t)))
+              setDirty((prev) => ({ ...prev, [filePath]: nextSource }))
+            }
+          }
+        }
+      } catch {}
+    }
+    setImportNotice(changed > 0 ? `${label}: updated ${changed} Java file(s).` : `${label}: all ${targets.length} file(s) already clean.`)
+  }, [collectJavaPathsUnderNode, sendEditorCommand, workspace.root, webDirHandle, virtualFiles])
+
+  const activeMain = launchCatalog.applications.find((item) => item.path === active)
+  useEffect(() => {
+    const activeMainPath = activeMain?.path || ''
+    const activeChanged = prevActiveForLaunchRef.current !== active
+    const newlyRunnable = Boolean(activeMainPath) && prevActiveMainPathRef.current !== activeMainPath
+    prevActiveForLaunchRef.current = active
+    prevActiveMainPathRef.current = activeMainPath
+    if (activeMainPath && (activeChanged || newlyRunnable)) {
+      setLaunchTarget(activeMainPath)
+    }
+  }, [active, activeMain])
+
   const selectedLaunch = launchCatalog.applications.find(({ path }) => path === launchTarget)
-    || launchCatalog.applications.find(({ path }) => path === active)
+    || activeMain
     || launchCatalog.applications[0]
 
   const showRun = () => {
@@ -2437,7 +3308,6 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   const expandAllMethods = useCallback(() => {
     setEditorFolds(new Set())
   }, [])
-  const activeMain = launchCatalog.applications.find((item) => item.path === active)
   const breakpointWorkspace = workspace.root || workspace.name || ''
   const projectBreakpoints = javaBreakpoints[breakpointWorkspace] || {}
   const toggleBreakpoint = (line) => {
@@ -2449,41 +3319,61 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     })
   }
 
-  const handleNavigateSymbol = useCallback(async (fileNameOrPath, symbolName, targetOffset = 0) => {
+  const navigateBack = useCallback(async () => {
+    const list = navHistoryRef.current
+    if (!list.length) return false
+    const prev = list.pop()
+    if (!prev?.path) return false
+    await openFile(prev.path)
+    setTimeout(() => {
+      setEditorJump({ path: prev.path, offset: prev.offset || 0, line: prev.line || 0, at: Date.now() })
+    }, 80)
+    return true
+  }, [openFile])
+  navigateBackRef.current = navigateBack
+
+  const handleNavigateSymbol = useCallback(async (fileNameOrPath, symbolName, targetOffset = 0, options = {}) => {
+    if (options?.fromPath) {
+      pushNavLocation({ path: options.fromPath, offset: options.fromOffset || 0 })
+    }
     let targetPath = null
-    const baseName = fileNameOrPath ? fileNameOrPath.split(/[/\\]/).pop() : null
+    let inferredLine = options?.line || 0
+    const rawTarget = fileNameOrPath ? String(fileNameOrPath).replace(/\\/g, '/') : null
+    const baseName = rawTarget ? rawTarget.split('/').pop() : null
+    const matchesTargetPath = (candidatePath) => {
+      const norm = String(candidatePath || '').replace(/\\/g, '/')
+      if (rawTarget && (norm === rawTarget || norm.endsWith('/' + rawTarget))) return true
+      if (!baseName) return false
+      return (
+        norm.endsWith('/' + baseName) ||
+        norm === baseName ||
+        (!baseName.endsWith('.java') && norm.endsWith('/' + baseName + '.java'))
+      )
+    }
 
     // 1. Check open tabs
-    if (baseName) {
-      const tab = tabs.find((t) =>
-        t.path.endsWith('/' + baseName) ||
-        t.path === baseName ||
-        (!baseName.endsWith('.java') && t.path.endsWith('/' + baseName + '.java'))
-      )
+    if (rawTarget || baseName) {
+      const tab = tabs.find((t) => matchesTargetPath(t.path))
       if (tab) targetPath = tab.path
     }
 
     // 2. Check launch catalog applications
-    if (!targetPath && baseName && launchCatalog.applications?.length) {
+    if (!targetPath && (rawTarget || baseName) && launchCatalog.applications?.length) {
       const app = launchCatalog.applications.find(
-        (a) => a.path.endsWith('/' + baseName) ||
-               (!baseName.endsWith('.java') && a.path.endsWith('/' + baseName + '.java')) ||
-               (symbolName && a.className?.endsWith('.' + symbolName))
+        (a) =>
+          matchesTargetPath(a.path) ||
+          (symbolName && a.className?.endsWith('.' + symbolName))
       )
       if (app) targetPath = app.path
     }
 
     // 3. Check server workspace files
-    if (!targetPath && baseName) {
+    if (!targetPath && (rawTarget || baseName)) {
       try {
         const res = await fetch('/api/files')
         const data = await res.json()
         if (Array.isArray(data?.files)) {
-          targetPath = data.files.find((f) =>
-            f.endsWith('/' + baseName) ||
-            f === baseName ||
-            (!baseName.endsWith('.java') && f.endsWith('/' + baseName + '.java'))
-          )
+          targetPath = data.files.find((f) => matchesTargetPath(f))
         }
       } catch {}
     }
@@ -2496,12 +3386,18 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           const sRes = await fetch(`/api/search?q=${encodeURIComponent(query)}`)
           const sData = await sRes.json()
           if (Array.isArray(sData?.results) && sData.results.length > 0) {
-            // Priority 1: Java file declaring this class or method
-            const declMatch = sData.results.find((r) =>
-              r.path.endsWith('.java') &&
-              new RegExp(`(?:class|interface|record|enum|void|[\\w$.<>\\[\\]]+)\\s+${query}\\b`).test(r.preview)
-            ) || sData.results.find((r) => r.path.endsWith('.java'))
-            if (declMatch) targetPath = declMatch.path
+            const escapedQ = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            const declRegex = options?.isClass
+              ? new RegExp(`\\b(?:class|interface|record|enum)\\s+${escapedQ}\\b`)
+              : new RegExp(`(?:\\b(?:class|interface|record|enum|function|def)\\s+${escapedQ}\\b|\\b(?:void|[\\w$.<>\\[\\]]+)\\s+${escapedQ}\\s*\\()`)
+            const declMatch =
+              sData.results.find((r) => /\.(java|js|jsx|ts|tsx|py)$/i.test(r.path) && declRegex.test(r.preview)) ||
+              sData.results.find((r) => r.path.endsWith('.java')) ||
+              sData.results[0]
+            if (declMatch) {
+              targetPath = declMatch.path
+              if (!inferredLine && !targetOffset && declMatch.line) inferredLine = declMatch.line
+            }
           }
         } catch {}
       }
@@ -2510,12 +3406,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     // 5. Browser/Virtual files fallback
     if (!targetPath && virtualFiles) {
       const keys = Object.keys(virtualFiles)
-      if (baseName) {
-        targetPath = keys.find((k) =>
-          k.endsWith('/' + baseName) ||
-          k === baseName ||
-          (!baseName.endsWith('.java') && k.endsWith('/' + baseName + '.java'))
-        )
+      if (rawTarget || baseName) {
+        targetPath = keys.find((k) => matchesTargetPath(k))
       }
       if (!targetPath && symbolName) {
         targetPath = keys.find((k) => k.endsWith('.java') && virtualFiles[k]?.includes(symbolName))
@@ -2526,12 +3418,234 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       await openFile(targetPath)
       const symToJump = symbolName || (baseName ? baseName.replace(/\.java$/, '') : null)
       setTimeout(() => {
-        setEditorJump({ path: targetPath, symbol: symToJump, offset: targetOffset || 0 })
+        setEditorJump({
+          path: targetPath,
+          symbol: symToJump,
+          offset: targetOffset || 0,
+          line: inferredLine || 0,
+          at: Date.now()
+        })
       }, 80)
       return true
     }
     return false
-  }, [tabs, launchCatalog.applications, virtualFiles, openFile])
+  }, [tabs, launchCatalog.applications, virtualFiles, openFile, pushNavLocation])
+
+  const handleFindUsages = useCallback(async (word, meta = {}) => {
+    const symbol = (word || '').trim()
+    if (!symbol) return false
+
+    const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const wordRe = new RegExp(`\\b${escaped}\\b`)
+    const classDeclRe = new RegExp(`\\b(?:class|interface|record|enum)\\s+${escaped}\\b`)
+    const scriptDeclRe = new RegExp(`\\b(?:function|class|interface|type|enum|def)\\s+${escaped}\\b`)
+    const methodDeclRe = new RegExp(`^(?:(?:public|private|protected|static|final|abstract|synchronized|default|native|strictfp|async|export|override)\\s+)*(?:(?:[\\w$.<>\\[\\]]+)\\s+)?${escaped}\\s*\\([^;]*\\)\\s*(?:throws\\s+[\\w.,\\s]+)?(?:\\{|;|$)`)
+    const nonDeclLeadRe = /^(?:return|new|throw|if|for|while|switch|catch|else|case)\b/
+
+    const classifyLine = (lineText) => {
+      const trimmed = lineText.trim()
+      if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) return null
+      if (/^(?:import|package)\s+/.test(trimmed)) return null
+      if (!wordRe.test(trimmed)) return null
+      if (classDeclRe.test(trimmed) || scriptDeclRe.test(trimmed)) return 'def'
+      if (!nonDeclLeadRe.test(trimmed) && methodDeclRe.test(trimmed)) {
+        const prefixBeforeParen = trimmed.split('(')[0]
+        if (!prefixBeforeParen.includes('.') && !prefixBeforeParen.includes('=')) {
+          return 'def'
+        }
+      }
+      return 'use'
+    }
+
+    const items = []
+    const seenKeys = new Set()
+    const scannedPaths = new Set()
+
+    const scanText = (filePath, text) => {
+      if (!filePath || typeof text !== 'string') return
+      const normPath = filePath.replace(/\\/g, '/')
+      scannedPaths.add(normPath)
+      const lines = text.split('\n')
+      let offsetAcc = 0
+      for (let i = 0; i < lines.length; i++) {
+        const lineText = lines[i]
+        const cls = classifyLine(lineText)
+        if (cls) {
+          const match = wordRe.exec(lineText)
+          const matchOffset = offsetAcc + (match ? match.index : 0)
+          const key = `${normPath}:${i + 1}`
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key)
+            items.push({
+              path: filePath,
+              line: i + 1,
+              offset: matchOffset,
+              preview: lineText.trim(),
+              isDef: cls === 'def'
+            })
+          }
+        }
+        offsetAcc += lineText.length + 1
+      }
+    }
+
+    if (meta.path && typeof meta.value === 'string') {
+      scanText(meta.path, meta.value)
+    }
+    for (const tab of tabs) {
+      if (!tab?.path || typeof tab.content !== 'string') continue
+      if (!scannedPaths.has(tab.path.replace(/\\/g, '/'))) {
+        scanText(tab.path, tab.content)
+      }
+    }
+    if (virtualFiles) {
+      for (const [vPath, vContent] of Object.entries(virtualFiles)) {
+        if (typeof vContent === 'string' && !scannedPaths.has(vPath.replace(/\\/g, '/'))) {
+          scanText(vPath, vContent)
+        }
+      }
+    }
+
+    if (symbol.length >= 2) {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(symbol)}`)
+        const data = await res.json()
+        if (Array.isArray(data?.results)) {
+          for (const r of data.results) {
+            const normPath = String(r.path || '').replace(/\\/g, '/')
+            if (scannedPaths.has(normPath)) continue
+            const cls = classifyLine(r.preview || '')
+            if (!cls) continue
+            const key = `${normPath}:${r.line}`
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key)
+              items.push({
+                path: r.path,
+                line: r.line,
+                offset: 0,
+                preview: (r.preview || '').trim(),
+                isDef: cls === 'def'
+              })
+            }
+          }
+        }
+      } catch {}
+    }
+
+    const usages = items.filter((item) => !item.isDef)
+    if (meta.preferSingleJump && usages.length === 1) {
+      const target = usages[0]
+      return handleNavigateSymbol(target.path, symbol, target.offset, {
+        line: target.line,
+        fromPath: meta.path,
+        fromOffset: meta.offset
+      })
+    }
+
+    setSymbolUsages({
+      symbol,
+      kind: meta.kind || 'symbol',
+      items,
+      sourcePath: meta.path,
+      sourceOffset: meta.offset
+    })
+    return true
+  }, [tabs, virtualFiles, handleNavigateSymbol])
+
+  const openWidgetsHub = useCallback((tab = 'all') => {
+    setWidgetsTab(tab)
+    setWidgetsOpen(true)
+  }, [])
+
+  const toggleWidgetEnabled = useCallback((key) => {
+    setWidgetPrefs((prev) => {
+      const next = {
+        ...prev,
+        enabled: { ...prev.enabled, [key]: !(prev.enabled?.[key] !== false) }
+      }
+      saveWidgetPrefs(next)
+      return next
+    })
+  }, [])
+
+  const handleCopySnippet = useCallback((text) => {
+    setClipboardRing((prev) => pushClipboardRing(prev, text))
+  }, [])
+
+  const handleInsertSnippet = useCallback((text) => {
+    if (!text || !current?.path) return
+    setInsertSnippetRequest({ path: current.path, text, at: Date.now() })
+  }, [current?.path])
+
+  const handlePeekSymbol = useCallback(async (wordArg = '', meta = {}) => {
+    const sym = (wordArg || caretState.word || '').trim()
+    const srcPath = meta.path || current?.path || ''
+    const srcText = meta.value ?? current?.content ?? ''
+    if (!srcPath && !sym) return false
+
+    const makeSnippet = (text, lineNum = 1) => {
+      const lines = (text || '').split('\n')
+      const start = Math.max(0, lineNum - 2)
+      const end = Math.min(lines.length, start + 6)
+      return lines.slice(start, end).map((l, idx) => `${start + idx + 1} | ${l}`).join('\n')
+    }
+
+    if (sym && sym.length >= 2) {
+      // Check open tabs and virtual files for declaration
+      const esc = sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const declRe = new RegExp(`(?:\\b(?:class|interface|enum|record|function|def)\\s+${esc}\\b|\\b(?:void|[\\w$.<>\\[\\]]+)\\s+${esc}\\s*\\()`)
+      for (const tab of tabs) {
+        if (typeof tab.content !== 'string') continue
+        const lines = tab.content.split('\n')
+        const idx = lines.findIndex((l) => declRe.test(l))
+        if (idx >= 0) {
+          setPeekState({ path: tab.path, line: idx + 1, symbol: sym, snippet: makeSnippet(tab.content, idx + 1) })
+          return true
+        }
+      }
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(sym)}`)
+        const data = await res.json()
+        const hit = (data?.results || []).find((r) => declRe.test(r.preview || '')) || data?.results?.[0]
+        if (hit?.path) {
+          const fRes = await fetch(`/api/file?path=${encodeURIComponent(hit.path)}`)
+          const fData = await fRes.json()
+          if (typeof fData?.content === 'string') {
+            setPeekState({ path: hit.path, line: hit.line || 1, symbol: sym, snippet: makeSnippet(fData.content, hit.line || 1) })
+            return true
+          }
+        }
+      } catch {}
+    }
+
+    if (srcText) {
+      const fallbackLine = Math.max(1, caretState.line || 1)
+      setPeekState({
+        path: srcPath,
+        line: fallbackLine,
+        symbol: sym || srcPath.split(/[/\\]/).pop(),
+        snippet: makeSnippet(srcText, fallbackLine)
+      })
+      return true
+    }
+    return false
+  }, [caretState, current, tabs])
+
+  useEffect(() => {
+    const onGlobalWidgetKey = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'v') {
+        if (mode === 'chat') return
+        event.preventDefault()
+        openWidgetsHub('Tools')
+      } else if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'w') {
+        if (mode === 'chat') return
+        event.preventDefault()
+        setWidgetsOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onGlobalWidgetKey)
+    return () => window.removeEventListener('keydown', onGlobalWidgetKey)
+  }, [mode, openWidgetsHub])
   const toggleStructure = () => {
     setStructureOpen((previous) => !previous)
     setLeftOpen(true)
@@ -2582,6 +3696,38 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   }
 
   const canCreateInProject = Boolean(workspace.root && !webDirHandle && !virtualFiles)
+  const handleRenameEditorSymbol = useCallback(async (word, meta = {}) => {
+    const targetPath = meta.path || activeRef.current
+    const curTab = tabsRef.current.find((t) => t.path === targetPath)
+    if (!curTab || !word) return
+    const publicType = targetPath.endsWith('.java') ? detectPublicJavaTypeName(curTab.content) : null
+    if (publicType && publicType === word && canCreateInProject) {
+      const nextName = window.electronAPI?.prompt
+        ? await window.electronAPI.prompt({ title: 'Rename Class & File', message: `Rename class & file '${word}' to:`, defaultValue: word })
+        : window.prompt(`Rename class & file '${word}' to:`, word)
+      if (!nextName || !nextName.trim() || nextName.trim() === word) return
+      const clean = nextName.trim().replace(/\.java$/i, '')
+      if (!/^[A-Za-z_$][\w$]*$/.test(clean)) {
+        setEditorNotice('Enter a valid Java identifier.')
+        return
+      }
+      const nextCode = renameJavaTypeInSource(curTab.content, word, clean)
+      setTabs((prev) => prev.map((t) => (t.path === targetPath ? { ...t, content: nextCode } : t)))
+      await renameActiveJavaFileTo(clean)
+      return
+    }
+    const nextName = window.electronAPI?.prompt
+      ? await window.electronAPI.prompt({ title: 'Rename Symbol', message: `Rename symbol '${word}' to:`, defaultValue: word })
+      : window.prompt(`Rename symbol '${word}' to:`, word)
+    if (!nextName || !nextName.trim() || nextName.trim() === word) return
+    const clean = nextName.trim()
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const nextCode = curTab.content.replace(new RegExp(`\\b${escaped}\\b`, 'g'), clean)
+    if (nextCode !== curTab.content) {
+      updateContent(nextCode, { force: true })
+      setEditorNotice(`Renamed '${word}' to '${clean}'`)
+    }
+  }, [canCreateInProject])
   const parentFolder = (file = '') => file.split('/').slice(0, -1).join('/')
   const createProjectItem = async (kind, directory, extension = '', template = () => '') => {
     const openedWorkspace = workspaceRef.current
@@ -2815,7 +3961,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
   useEffect(() => {
     if (pendingDelete && !deleteDialog.current?.open) deleteDialog.current?.showModal()
     if (newProjectForm && !newProjectDialog.current?.open) newProjectDialog.current?.showModal()
-  }, [pendingDelete, newProjectForm])
+    if (transferDialog && !transferDialogRef.current?.open) transferDialogRef.current?.showModal()
+  }, [pendingDelete, newProjectForm, transferDialog])
   const deleteProjectFile = async ({ path, type = 'file', workspace: openedWorkspace }) => {
     setPendingDelete(null)
     if (workspaceRef.current !== openedWorkspace) return
@@ -2923,28 +4070,294 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     return contextNode.name || contextNode.path.split(/[/\\]/).pop() || 'Directory'
   }, [contextNode, workspace.root])
 
-  const renameProjectItem = async (node) => {
-    if (!node?.path) return
-    const currentName = node.name || node.path.split(/[/\\]/).pop()
-    const newName = window.prompt(`Rename '${currentName}' to:`, currentName)
-    if (!newName || newName === currentName) return
-    const oldPath = node.path
-    const parent = oldPath.split(/[/\\]/).slice(0, -1).join('/')
-    const newPath = parent ? `${parent}/${newName}` : newName
+  const syncMovedPaths = (oldPath, newPath, openedWorkspace = workspaceRef.current) => {
+    const remap = (p) => p === oldPath ? newPath : p?.startsWith(oldPath + '/') ? newPath + p.slice(oldPath.length) : p
+    setTabs((previous) => previous.map((tab) => ({ ...tab, path: remap(tab.path) })))
+    setDirty((previous) => Object.fromEntries(Object.entries(previous).map(([key, value]) => [remap(key), value])))
+    setActive((previous) => remap(previous))
+    setLaunchTarget((previous) => remap(previous))
+    setSelectedTreePath((previous) => remap(previous))
+    setOpenDirs((previous) => {
+      const next = new Set()
+      for (const dir of previous) next.add(remap(dir))
+      const destParent = newPath.includes('/') ? newPath.split('/').slice(0, -1) : []
+      next.add('')
+      destParent.forEach((_, idx) => next.add(destParent.slice(0, idx + 1).join('/')))
+      return next
+    })
+    setFileErrors((previous) => {
+      const next = new Set()
+      for (const errPath of previous) next.add(remap(errPath))
+      return next
+    })
+    if (openedWorkspace?.root) {
+      try {
+        for (const key of [lastFileKey(openedWorkspace.root), 'aether.lastFile:' + openedWorkspace.root]) {
+          const val = localStorage.getItem(key)
+          if (val && (val === oldPath || val.startsWith(oldPath + '/'))) localStorage.setItem(key, remap(val))
+        }
+      } catch {}
+    }
+    return remap
+  }
+
+  const reloadCleanJavaTabs = async (tabsSnapshot, remap, openedWorkspace) => {
+    for (const tab of tabsSnapshot) {
+      if (!tab.path.endsWith('.java') || isDirty(tab)) continue
+      const nextPath = remap(tab.path)
+      const fresh = await fetch('/api/file?path=' + encodeURIComponent(nextPath), { cache: 'no-store' }).then((r) => r.json()).catch(() => null)
+      if (fresh?.type !== 'file' || workspaceRef.current !== openedWorkspace) continue
+      setTabs((previous) => previous.map((item) => item.path === nextPath && item.content === tab.content ? { ...item, content: fresh.content } : item))
+      setDirty((previous) => ({ ...previous, [nextPath]: fresh.content }))
+    }
+  }
+
+  const cutProjectItem = (node) => {
+    if (!canCreateInProject || !node?.path) {
+      setImportNotice(node?.path ? 'Cut/Paste requires a local project opened from disk.' : 'Cannot cut the project root.')
+      return
+    }
+    const name = node.name || node.path.split('/').pop()
+    setFileClipboard({ mode: 'cut', path: node.path, name, type: node.type, workspaceRoot: workspaceRef.current?.root })
+    navigator.clipboard?.writeText(node.path).catch(() => {})
+    setImportNotice(`Cut '${name}' — select a directory and Paste (Ctrl+V).`)
+  }
+
+  const copyProjectItem = (node) => {
+    if (!canCreateInProject || !node?.path) {
+      setImportNotice(node?.path ? 'Copy/Paste requires a local project opened from disk.' : 'Cannot copy the project root.')
+      return
+    }
+    const name = node.name || node.path.split('/').pop()
+    setFileClipboard({ mode: 'copy', path: node.path, name, type: node.type, workspaceRoot: workspaceRef.current?.root })
+    navigator.clipboard?.writeText(node.path).catch(() => {})
+    setImportNotice(`Copied '${name}' — select a directory and Paste (Ctrl+V).`)
+  }
+
+  const moveProjectItem = async (sourcePath, targetDir, newNameOverride = '') => {
+    if (!canCreateInProject || !sourcePath) {
+      setImportNotice('Move requires a local project opened from disk.')
+      return false
+    }
+    const openedWorkspace = workspaceRef.current
+    const cleanSource = sourcePath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    const cleanDir = String(targetDir || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    const cleanName = (newNameOverride || cleanSource.split('/').pop()).trim()
+    if (!cleanName || /[<>:"/\\|?*]/.test(cleanName) || /[. ]$/.test(cleanName)) {
+      setImportNotice('Enter a valid name without path separators.')
+      return false
+    }
+    const newPath = cleanDir ? `${cleanDir}/${cleanName}` : cleanName
+    if (newPath === cleanSource) {
+      setImportNotice('Source and destination are the same.')
+      return false
+    }
+    if (newPath.startsWith(cleanSource + '/')) {
+      setImportNotice('Cannot move a folder into itself.')
+      return false
+    }
     try {
       const response = await fetch('/api/file/rename', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ oldPath, newPath, project: workspaceRef.current?.root })
+        body: JSON.stringify({
+          oldPath: cleanSource,
+          newPath,
+          project: openedWorkspace?.root,
+          updateJavaPackage: true
+        })
       })
-      if (!response.ok) {
-        const err = await response.json().catch(() => null)
-        throw new Error(err?.error || 'Could not rename.')
-      }
-      reloadMavenTree()
-      setImportNotice(`Renamed to '${newName}'.`)
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Could not move item.')
+      if (workspaceRef.current !== openedWorkspace) return false
+      const finalPath = data?.path || newPath
+      const tabsSnapshot = tabs
+      const remap = syncMovedPaths(cleanSource, finalPath, openedWorkspace)
+      await reloadMavenTree()
+      if (data?.updatedFiles) await reloadCleanJavaTabs(tabsSnapshot, remap, openedWorkspace)
+      setFileClipboard((prev) => (prev?.mode === 'cut' && prev.path === cleanSource ? null : prev))
+      setImportNotice(`Moved '${cleanName}' to ${cleanDir || workspace.name || 'project root'}.`)
+      return true
     } catch (e) {
-      setImportNotice(e.message)
+      if (workspaceRef.current === openedWorkspace) setImportNotice(e.message || 'Could not move item.')
+      return false
+    }
+  }
+
+  const copyProjectItemTo = async (sourcePath, targetDir, { newName = '', autoRename = false } = {}) => {
+    if (!canCreateInProject || !sourcePath) {
+      setImportNotice('Copy/Paste requires a local project opened from disk.')
+      return false
+    }
+    const openedWorkspace = workspaceRef.current
+    const cleanSource = sourcePath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    const cleanDir = String(targetDir || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    const cleanName = (newName || cleanSource.split('/').pop()).trim()
+    if (!cleanName || /[<>:"/\\|?*]/.test(cleanName) || /[. ]$/.test(cleanName)) {
+      setImportNotice('Enter a valid name without path separators.')
+      return false
+    }
+    const targetPath = cleanDir ? `${cleanDir}/${cleanName}` : cleanName
+    if (targetPath === cleanSource && !autoRename) {
+      setImportNotice('Enter a different destination or file name.')
+      return false
+    }
+    if (targetPath.startsWith(cleanSource + '/')) {
+      setImportNotice('Cannot copy a folder into itself.')
+      return false
+    }
+    try {
+      const response = await fetch('/api/file/copy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourcePath: cleanSource,
+          targetPath,
+          autoRename,
+          project: openedWorkspace?.root
+        })
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Could not copy item.')
+      if (workspaceRef.current !== openedWorkspace) return false
+      const finalPath = data?.path || targetPath
+      await reloadMavenTree()
+      if (workspaceRef.current !== openedWorkspace) return false
+      const parts = cleanDir ? cleanDir.split('/') : []
+      setOpenDirs((previous) => new Set([...previous, '', ...parts.map((_, idx) => parts.slice(0, idx + 1).join('/'))]))
+      setSelectedTreePath(finalPath)
+      setImportNotice(`Copied to '${finalPath}'.`)
+      if (data?.type === 'file') await openFile(finalPath)
+      return true
+    } catch (e) {
+      if (workspaceRef.current === openedWorkspace) setImportNotice(e.message || 'Could not copy item.')
+      return false
+    }
+  }
+
+  const pasteIntoNode = async (targetNode) => {
+    if (!canCreateInProject) {
+      setImportNotice('Paste requires a local project opened from disk.')
+      return
+    }
+    if (!fileClipboard || fileClipboard.workspaceRoot !== workspaceRef.current?.root) {
+      setImportNotice('Cut or copy a file or directory first.')
+      return
+    }
+    const targetDir = !targetNode || !targetNode.path
+      ? ''
+      : targetNode.type === 'dir'
+        ? targetNode.path
+        : parentFolder(targetNode.path)
+    if (fileClipboard.mode === 'cut') {
+      await moveProjectItem(fileClipboard.path, targetDir)
+    } else {
+      await copyProjectItemTo(fileClipboard.path, targetDir, { autoRename: true })
+    }
+  }
+
+  const openTransferDialog = (mode, node) => {
+    if (!canCreateInProject || !node?.path) {
+      setImportNotice(node?.path ? 'This operation requires a local project opened from disk.' : 'Cannot move or copy the project root.')
+      return
+    }
+    setTransferDialog({
+      mode,
+      node,
+      targetDir: parentFolder(node.path),
+      targetName: node.name || node.path.split('/').pop(),
+      busy: false,
+      error: ''
+    })
+  }
+
+  const submitTransferDialog = async (event) => {
+    event.preventDefault()
+    if (!transferDialog || transferDialog.busy) return
+    const { mode, node, targetDir, targetName } = transferDialog
+    const cleanDir = String(targetDir || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+    const cleanName = String(targetName || '').trim()
+    if (!cleanName || /[<>:"/\\|?*]/.test(cleanName) || /[. ]$/.test(cleanName)) {
+      setTransferDialog((prev) => prev ? { ...prev, error: 'Enter a valid name without path separators.' } : null)
+      return
+    }
+    setTransferDialog((prev) => prev ? { ...prev, busy: true, error: '' } : null)
+    const ok = mode === 'move'
+      ? await moveProjectItem(node.path, cleanDir, cleanName)
+      : await copyProjectItemTo(node.path, cleanDir, { newName: cleanName, autoRename: false })
+    if (ok) {
+      setTransferDialog(null)
+    } else {
+      setTransferDialog((prev) => prev ? { ...prev, busy: false, error: mode === 'move' ? 'Could not move to that destination.' : 'Could not copy to that destination.' } : null)
+    }
+  }
+
+  const renameProjectItem = async (node) => {
+    if (!node?.path) return
+    const openedWorkspace = workspaceRef.current
+    const oldPath = node.path.replace(/\\/g, '/')
+    // Folders under src/(main|test)/java are Java packages: rename them as dotted names.
+    const pkgMatch = node.type === 'dir' && /^(.*?(?:^|\/)src\/(?:main|test)\/java)\/(.+)$/.exec(oldPath)
+    const currentName = pkgMatch ? pkgMatch[2].replaceAll('/', '.') : (node.name || oldPath.split('/').pop())
+    const label = pkgMatch ? 'Package' : node.type === 'dir' ? 'Directory' : 'File'
+    let input = null
+    if (window.electronAPI?.prompt) {
+      input = await window.electronAPI.prompt({ title: `Rename ${label}`, message: `Rename '${currentName}' to:`, defaultValue: currentName })
+    } else {
+      input = window.prompt(`Rename '${currentName}' to:`, currentName)
+    }
+    if (input === null || input === undefined || workspaceRef.current !== openedWorkspace) return
+    let newName = String(input).trim()
+    if (!newName || newName === currentName) return
+    let newPath
+    if (pkgMatch) {
+      if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(newName)) {
+        setImportNotice('Enter a valid package name, e.g. com.example.app')
+        return
+      }
+      newPath = `${pkgMatch[1]}/${newName.replaceAll('.', '/')}`
+    } else {
+      if (/[<>:"/\\|?*]/.test(newName) || /[. ]$/.test(newName)) {
+        setImportNotice('Enter a valid name without path separators.')
+        return
+      }
+      if (node.type === 'file' && oldPath.endsWith('.java') && !newName.includes('.')) {
+        newName += '.java'
+      }
+      if (newName === currentName) return
+      const parent = oldPath.split('/').slice(0, -1).join('/')
+      newPath = parent ? `${parent}/${newName}` : newName
+    }
+    try {
+      const response = await fetch('/api/file/rename', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          oldPath,
+          newPath,
+          project: workspaceRef.current?.root,
+          javaPackage: pkgMatch ? { from: currentName, to: newName } : undefined
+        })
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || 'Could not rename.')
+      if (workspaceRef.current !== openedWorkspace) return
+      const tabsSnapshot = tabs
+      const remap = syncMovedPaths(oldPath, newPath, openedWorkspace)
+      if (!pkgMatch && oldPath.endsWith('.java') && newPath.endsWith('.java')) {
+        const oldStem = oldPath.split('/').pop().slice(0, -5)
+        const newStem = newPath.split('/').pop().slice(0, -5)
+        setTabs((previous) => previous.map((item) => (
+          item.path === newPath && isDirty(item)
+            ? { ...item, content: renameJavaTypeInSource(item.content, oldStem, newStem) }
+            : item
+        )))
+      }
+      await reloadMavenTree()
+      if (data?.updatedFiles) await reloadCleanJavaTabs(tabsSnapshot, remap, openedWorkspace)
+      setImportNotice(`Renamed to '${newName}'` + (data?.updatedFiles ? ` and updated ${data.updatedFiles} file(s).` : '.'))
+    } catch (e) {
+      if (workspaceRef.current === openedWorkspace) setImportNotice(e.message)
     }
   }
 
@@ -2973,8 +4386,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       case 'refactor':
         return [
           { label: 'Rename…', shortcut: 'Shift+F6', action: () => renameProjectItem(contextNode) },
-          { label: 'Move Directory…', shortcut: 'F6', action: () => setImportNotice('Move directory: ' + (contextNode?.name || 'folder')) },
-          { label: 'Copy Directory…', shortcut: 'F5', action: () => setImportNotice('Copy directory: ' + (contextNode?.name || 'folder')) }
+          { label: contextNode?.type === 'dir' ? 'Move Directory…' : 'Move File…', shortcut: 'F6', action: contextNode?.path ? () => openTransferDialog('move', contextNode) : null },
+          { label: contextNode?.type === 'dir' ? 'Copy Directory…' : 'Copy File…', shortcut: 'F5', action: contextNode?.path ? () => openTransferDialog('copy', contextNode) : null }
         ]
       case 'bookmarks':
         return [
@@ -3006,26 +4419,29 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
 
   const fileContext = contextNode?.type === 'file'
   const isDirContext = contextNode?.type === 'dir'
+  const canPasteClipboard = Boolean(canCreateInProject && fileClipboard && fileClipboard.workspaceRoot === workspace.root)
   const fileActionGroups = fileContext ? [
     [
       { label: 'Open File', shortcut: 'Enter', action: () => openFile(contextNode.path), icon: 'file' },
-      { label: 'Cut', shortcut: 'Ctrl+X', action: () => { navigator.clipboard.writeText(contextNode.path); setImportNotice('Cut: ' + contextNode.name) }, icon: 'file' },
-      { label: 'Copy', shortcut: 'Ctrl+C', action: () => { navigator.clipboard.writeText(contextNode.path); setImportNotice('Copied: ' + contextNode.name) }, icon: 'file' },
+      { label: 'Cut', shortcut: 'Ctrl+X', action: canCreateInProject ? () => cutProjectItem(contextNode) : null, icon: 'file' },
+      { label: 'Copy', shortcut: 'Ctrl+C', action: canCreateInProject ? () => copyProjectItem(contextNode) : null, icon: 'file' },
       { label: 'Copy Path/Reference…', action: () => navigator.clipboard.writeText(contextNode.path).catch(() => setImportNotice('Could not copy the path.')), icon: 'file' },
-      { label: 'Paste', shortcut: 'Ctrl+V', action: () => setImportNotice('Paste') },
-      { label: 'Paste from History…', shortcut: 'Ctrl+Shift+V', action: () => setImportNotice('Clipboard history') }
+      { label: 'Paste', shortcut: 'Ctrl+V', action: canPasteClipboard ? () => { void pasteIntoNode(contextNode) } : null },
+      { label: 'Paste from History…', shortcut: 'Ctrl+Shift+V', action: () => openWidgetsHub('Tools') }
     ],
     [
-      { label: 'Find Usages', shortcut: 'Alt+F7', action: () => setSearchEverywhere(true) },
+      { label: 'Find Usages', shortcut: kb('findUsages'), action: () => setSearchEverywhere(true) },
       { label: 'Find in Files…', shortcut: kb('searchEverywhere'), action: () => setSearchEverywhere(true), icon: 'search' },
       { label: 'Replace in Files…', shortcut: 'Ctrl+Shift+R', action: () => setSearchEverywhere(true) }
     ],
     [
-      { label: 'Rename…', shortcut: 'Shift+F6', action: () => renameProjectItem(contextNode) }
+      { label: 'Rename…', shortcut: 'Shift+F6', action: () => renameProjectItem(contextNode) },
+      { label: 'Move…', shortcut: 'F6', action: canCreateInProject ? () => openTransferDialog('move', contextNode) : null },
+      { label: 'Copy File…', shortcut: 'F5', action: canCreateInProject ? () => openTransferDialog('copy', contextNode) : null }
     ],
     [
-      { label: 'Reformat Code', shortcut: kb('formatCode'), action: () => setImportNotice('Format ' + contextNode.name) },
-      { label: 'Optimize Imports', shortcut: 'Ctrl+Alt+O', action: () => setImportNotice('Optimize imports in ' + contextNode.name) },
+      { label: 'Reformat Code', shortcut: kb('formatCode'), action: () => { void runBatchJavaTransform(contextNode, 'format') } },
+      { label: 'Optimize Imports', shortcut: 'Ctrl+Alt+O', action: () => { void runBatchJavaTransform(contextNode, 'optimizeImports') } },
       { label: 'Delete…', shortcut: 'Delete', action: () => confirmProjectFileDelete(contextNode), icon: 'trash' }
     ],
     ...(contextMain ? [[
@@ -3045,15 +4461,15 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     ],
     // Group 2: Clipboard
     [
-      { label: 'Cut', shortcut: 'Ctrl+X', action: () => { navigator.clipboard.writeText(contextNode.path); setImportNotice('Cut: ' + (contextNode.name || contextNode.path)) } },
-      { label: 'Copy', shortcut: 'Ctrl+C', action: () => { navigator.clipboard.writeText(contextNode.path); setImportNotice('Copied: ' + (contextNode.name || contextNode.path)) } },
-      { label: 'Copy Path/Reference…', action: () => { navigator.clipboard.writeText(contextNode.path); setImportNotice('Copied path: ' + contextNode.path) }, icon: 'file' },
-      { label: 'Paste', shortcut: 'Ctrl+V', action: () => { setImportNotice('Paste into ' + (contextNode.name || 'folder')) } },
-      { label: 'Paste from History…', shortcut: 'Ctrl+Shift+V', action: () => { setImportNotice('Clipboard history') } }
+      { label: 'Cut', shortcut: 'Ctrl+X', action: (canCreateInProject && contextNode.path) ? () => cutProjectItem(contextNode) : null },
+      { label: 'Copy', shortcut: 'Ctrl+C', action: (canCreateInProject && contextNode.path) ? () => copyProjectItem(contextNode) : null },
+      { label: 'Copy Path/Reference…', action: () => { navigator.clipboard.writeText(contextNode.path || workspace.root); setImportNotice('Copied path: ' + (contextNode.path || workspace.root)) }, icon: 'file' },
+      { label: 'Paste', shortcut: 'Ctrl+V', action: canPasteClipboard ? () => { void pasteIntoNode(contextNode) } : null },
+      { label: 'Paste from History…', shortcut: 'Ctrl+Shift+V', action: () => { openWidgetsHub('Tools') } }
     ],
     // Group 3: Search / Analyze
     [
-      { label: 'Find Usages', shortcut: 'Alt+F7', action: () => setSearchEverywhere(true) },
+      { label: 'Find Usages', shortcut: kb('findUsages'), action: () => setSearchEverywhere(true) },
       { label: 'Find in Files…', shortcut: kb('searchEverywhere'), action: () => setSearchEverywhere(true), icon: 'search' },
       { label: 'Replace in Files…', shortcut: 'Ctrl+Shift+R', action: () => setSearchEverywhere(true) },
       { label: 'Analyze', submenu: 'analyze' }
@@ -3066,8 +4482,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
     ],
     // Group 5: Code / Maintenance / Delete
     [
-      { label: 'Reformat Code', shortcut: kb('formatCode'), action: () => setImportNotice('Reformat code in ' + (contextNode.name || 'folder')) },
-      { label: 'Optimize Imports', shortcut: 'Ctrl+Alt+O', action: () => setImportNotice('Optimize imports in ' + (contextNode.name || 'folder')) },
+      { label: 'Reformat Code', shortcut: kb('formatCode'), action: () => { void runBatchJavaTransform(contextNode, 'format') } },
+      { label: 'Optimize Imports', shortcut: 'Ctrl+Alt+O', action: () => { void runBatchJavaTransform(contextNode, 'optimizeImports') } },
       { label: 'Delete…', shortcut: 'Delete', action: () => confirmProjectFileDelete(contextNode), icon: 'trash' }
     ],
     // Group 6: Build / System
@@ -3106,11 +4522,37 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
       ['Close Project', workspace.root ? () => closeProject() : null],
       ['Settings…', () => setSettingsOpen(true)]
     ],
-    Edit: [['Edit Markdown', current?.path.match(/\.m(?:d|arkdown)$/i) ? () => setMdMode('edit') : null]],
-    View: [['Project', toggleProject], ['Structure', toggleStructure], ['AI Chat', toggleAssistant], ['Maven Console', toggleMaven]],
-    Navigate: [['Search Everywhere', () => setSearchEverywhere(true)]],
-    Code: [['Reformat Code', null]],
-    Refactor: [['Rename Symbol', null]],
+    Edit: [
+      [`Undo${kbHint('undo')}`, (editHistVersion >= 0 && ((editStacksRef.current.get(current?.path)?.undo?.length || 0) > 0 || navHistoryRef.current.length > 0)) ? () => undoLastChange() : null],
+      [`Redo${kbHint('redo')}`, (editHistVersion >= 0 && (editStacksRef.current.get(current?.path)?.redo?.length || 0) > 0) ? () => redoLastChange() : null],
+      ['Edit Markdown', current?.path.match(/\.m(?:d|arkdown)$/i) ? () => setMdMode('edit') : null]
+    ],
+    View: [
+      ['Project', toggleProject],
+      ['Structure', toggleStructure],
+      ['AI Chat', toggleAssistant],
+      ['Maven Console', toggleMaven],
+      [showLineNumbers ? 'Hide Line Numbers' : 'Show Line Numbers', toggleLineNumbers],
+      [settings.ambientGlassEnabled !== false ? 'Disable Glass Backdrop' : 'Enable Glass Backdrop', toggleAmbientGlass],
+      ['IDE Widgets Hub (13)…', () => openWidgetsHub('all')]
+    ],
+    Navigate: [
+      ['Go to Class / File…', () => setSearchEverywhere(true)],
+      ['Navigate Back', () => navigateBack()]
+    ],
+    Code: [
+      [`Reformat Code${kbHint('formatCode')}`, current ? () => sendEditorCommand('formatCode') : null],
+      ['Optimize Imports (Ctrl+Alt+O)', current?.path.endsWith('.java') ? () => sendEditorCommand('optimizeImports') : null],
+      ['Generate… (Alt+Insert)', current?.path.endsWith('.java') ? () => sendEditorCommand('generate') : null],
+      ['Parameter Info (Ctrl+P)', current?.path.endsWith('.java') ? () => sendEditorCommand('paramInfo') : null],
+      ['Quick Documentation (Ctrl+Q)', current?.path.endsWith('.java') ? () => sendEditorCommand('quickDoc') : null]
+    ],
+    Refactor: [
+      ['Rename Symbol… (Shift+F6)', current ? () => sendEditorCommand('renameSymbol') : null],
+      ['Extract Variable… (Ctrl+Alt+V)', current?.path.endsWith('.java') ? () => sendEditorCommand('extractVariable') : null],
+      ['Extract Constant… (Ctrl+Alt+C)', current?.path.endsWith('.java') ? () => sendEditorCommand('extractConstant') : null],
+      ['Extract Method… (Ctrl+Alt+M)', current?.path.endsWith('.java') ? () => sendEditorCommand('extractMethod') : null]
+    ],
     Build: [['Maven Lifecycle', toggleMaven]],
     Run: [['Run Application…', () => executeApplication(false)], ['Run / Debug Configurations…', showRun]],
     Tools: [['Maven Terminal', toggleTerminal], ['Agent', () => switchMode('agent')], ['Provider Keys…', () => setVaultOpen(true)]],
@@ -3134,7 +4576,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         <dialog ref={newProjectDialog} className="pop new-project-dialog" aria-labelledby="new-project-title"
           onCancel={(event) => { event.preventDefault(); if (!newProjectForm.busy) setNewProjectForm(null) }}>
           <form onSubmit={(event) => { event.preventDefault(); void submitNewProject() }}>
-            <header className="pop-head">
+      <header className="pop-head">
               <span className="pop-badge"><PopIcon name="project" size={20} /></span>
               <div className="pop-titles">
                 <strong id="new-project-title">New Project</strong>
@@ -3217,10 +4659,79 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </form>
         </dialog>, document.body
       )}
+      {transferDialog && createPortal(
+        <dialog
+          ref={transferDialogRef}
+          className="pop new-project-dialog"
+          aria-labelledby="transfer-dialog-title"
+          onCancel={(event) => { event.preventDefault(); if (!transferDialog.busy) setTransferDialog(null) }}
+        >
+          <form onSubmit={submitTransferDialog}>
+      <header className="pop-head">
+              <span className="pop-badge">
+                <PopIcon name={transferDialog.node.type === 'dir' ? 'folder' : 'file'} size={20} />
+              </span>
+              <div className="pop-titles">
+                <strong id="transfer-dialog-title">
+                  {transferDialog.mode === 'move' ? 'Move' : 'Copy'} {transferDialog.node.type === 'dir' ? 'Directory' : 'File'}
+                </strong>
+                <small>{transferDialog.node.path}</small>
+              </div>
+              <button type="button" className="pop-close" disabled={transferDialog.busy} onClick={() => setTransferDialog(null)} aria-label="Close">
+                <PopIcon name="close" size={16} />
+              </button>
+            </header>
+            <div className="pop-body">
+              <label className="pop-field">
+                <span className="pop-label">Destination directory (relative to project root; empty for root)</span>
+                <span className="pop-input">
+                  <PopIcon name="folderOpen" size={15} />
+                  <input
+                    type="text"
+                    list="project-transfer-dirs"
+                    value={transferDialog.targetDir}
+                    onChange={(event) => setTransferDialog((prev) => prev ? { ...prev, targetDir: event.target.value, error: '' } : null)}
+                    placeholder="e.g. src/main/java/com/example"
+                    autoFocus
+                    disabled={transferDialog.busy}
+                    spellCheck={false}
+                  />
+                </span>
+                <datalist id="project-transfer-dirs">
+                  {collectTreeDirectories(tree).map((dirPath) => (
+                    <option key={dirPath || '__root__'} value={dirPath}>{dirPath || `(project root: ${workspace.name || 'root'})`}</option>
+                  ))}
+                </datalist>
+              </label>
+              <label className="pop-field">
+                <span className="pop-label">{transferDialog.mode === 'move' ? 'Name' : 'New name'}</span>
+                <span className="pop-input">
+                  <PopIcon name="tag" size={15} />
+                  <input
+                    type="text"
+                    value={transferDialog.targetName}
+                    onChange={(event) => setTransferDialog((prev) => prev ? { ...prev, targetName: event.target.value, error: '' } : null)}
+                    disabled={transferDialog.busy}
+                    spellCheck={false}
+                  />
+                </span>
+              </label>
+              {transferDialog.error && <p className="pop-error" role="alert"><PopIcon name="alert" size={14} />{transferDialog.error}</p>}
+            </div>
+            <footer className="pop-foot">
+              <button type="button" className="pop-btn ghost" disabled={transferDialog.busy} onClick={() => setTransferDialog(null)}>Cancel</button>
+              <button type="submit" className="pop-btn primary" disabled={transferDialog.busy}>
+                {transferDialog.busy ? (transferDialog.mode === 'move' ? 'Moving…' : 'Copying…') : (transferDialog.mode === 'move' ? 'Move' : 'Copy')}
+              </button>
+            </footer>
+          </form>
+        </dialog>,
+        document.body
+      )}
       {pendingDelete && createPortal(
         <dialog ref={deleteDialog} className="java-config-dialog delete-file-dialog" aria-labelledby="delete-file-title" aria-describedby="delete-file-description"
           onCancel={(event) => { event.preventDefault(); setPendingDelete(null) }}>
-          <header>
+      <header>
             <span className="delete-file-emblem" aria-hidden="true">
               <span className="delete-art-sheet"><TreeIcon name={pendingDelete.type === 'dir' ? 'folder' : 'file'} /></span>
               <span className="delete-art-bin"><TreeIcon name="trash" /></span>
@@ -3337,6 +4848,40 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           )}
         </>
       )}
+      {isWinterDark && (
+        <div className="winter-snow-layer" aria-hidden="true">
+          {[
+            { left: '4%', delay: '0s', dur: '17s', size: 12 },
+            { left: '11%', delay: '-6s', dur: '22s', size: 9 },
+            { left: '19%', delay: '-3s', dur: '19s', size: 14 },
+            { left: '27%', delay: '-11s', dur: '25s', size: 10 },
+            { left: '36%', delay: '-8s', dur: '18s', size: 13 },
+            { left: '45%', delay: '-2s', dur: '24s', size: 9 },
+            { left: '53%', delay: '-14s', dur: '20s', size: 15 },
+            { left: '62%', delay: '-5s', dur: '16s', size: 11 },
+            { left: '70%', delay: '-9s', dur: '23s', size: 10 },
+            { left: '78%', delay: '-1s', dur: '18s', size: 13 },
+            { left: '86%', delay: '-12s', dur: '21s', size: 11 },
+            { left: '94%', delay: '-7s', dur: '19s', size: 14 }
+          ].map((flake, idx) => (
+            <span
+              key={idx}
+              className="winter-snowflake"
+              style={{
+                left: flake.left,
+                animationDelay: flake.delay,
+                animationDuration: flake.dur,
+                width: `${flake.size}px`,
+                height: `${flake.size}px`
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <path d="M12 2v20M4.93 6.5l14.14 11M19.07 6.5L4.93 17.5M12 5l-2-2M12 5l2-2M12 19l-2 2M12 19l2 2" />
+              </svg>
+            </span>
+          ))}
+        </div>
+      )}
       <header
         ref={topbarRef}
         onClickCapture={(event) => {
@@ -3376,7 +4921,21 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           </div>
         )}
         <div className="mark">
-          <div className="mark-orb" />
+          <div className={`mark-orb${isWinterDark ? ' is-winter-emblem' : ''}`} title="Ather Studio">
+            {isWinterDark && (
+              <>
+                <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+                <span className="ather-ice-sheen" aria-hidden="true" />
+              </>
+            )}
+          </div>
+          {isWinterDark && (
+            <span className="winter-crystal-badge" title="Winter Dark Ice Theme" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                <path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10M12 5.5l-2.2-2M12 5.5l2.2-2M12 18.5l-2.2 2M12 18.5l2.2 2" />
+              </svg>
+            </span>
+          )}
           <div>
             <h1>Aether</h1>
             <span>AI Studio</span>
@@ -3399,9 +4958,48 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           ))}</div>}
         </nav>
         <details className="toolbar-popover project-switcher">
-          <summary title={workspace.root || 'Switch project'}><span>{workspace.name || 'Open Project'}</span><span className="project-switcher-chevron" aria-hidden="true" /></summary>
+          <summary title={workspace.root || 'Switch project'}>
+            <span>{workspace.name || 'Open Project'}</span>
+            {openProjects.length > 1 && <span className="project-count-pill">{openProjects.length}</span>}
+            <span className="project-switcher-chevron" aria-hidden="true" />
+          </summary>
           <div>
-            <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; openFolderPicker() }}>Open Project…</button>
+            {openProjects.length > 0 && (
+              <>
+                <strong>Open in This Window</strong>
+                {openProjects.map((item) => {
+                  const isActiveProj = item.root === workspace.root
+                  return (
+                    <div key={item.root} className={`project-switcher-open-row${isActiveProj ? ' is-active' : ''}`}>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.currentTarget.closest('details').open = false
+                          void activateProject(item.root)
+                        }}
+                      >
+                        <span>{isActiveProj ? `✓ ${item.name}` : item.name}</span>
+                        <small>{item.root}</small>
+                      </button>
+                      <button
+                        type="button"
+                        className="project-switcher-close"
+                        title={`Close ${item.name}`}
+                        aria-label={`Close ${item.name}`}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void closeProject(false, item.root)
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )
+                })}
+              </>
+            )}
+            <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; openFolderPicker() }}>Open / Add Project…</button>
+            <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; void createNewProject() }}>New Project…</button>
             {webPulse && <button type="button" onClick={(event) => { event.currentTarget.closest('details').open = false; importFiles(folderInputRef) }}>Import Folder…</button>}
             {!webPulse && recentProjects.length > 0 && <strong>Recent Projects</strong>}
             {!webPulse && recentProjects.map((item) => (
@@ -3409,7 +5007,6 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                 event.currentTarget.closest('details').open = false
                 setFolderPath(item.root)
                 setBrowse(null)
-                setFolderOpen(true)
                 void selectFolder(item.root)
               }}><span>{item.name}</span><small>{item.root}</small></button>
             ))}
@@ -3436,10 +5033,19 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         </div>
         <div className="top-actions">
           {mode !== 'chat' && <><button className="ghost maven-toggle" aria-pressed={mavenOpen} onClick={toggleMaven}>Maven</button><div className="launch-selector">
-            <select aria-label="Run configuration" title={webPulse ? 'Java Run and Debug require the Ather Studio desktop app.' : launchCatalogError || (webDirHandle || virtualFiles ? 'Use Open Project with the absolute folder path to enable Java Run and Debug.' : undefined)} value={selectedLaunch?.path || ''} onChange={(event) => {
+            <select aria-label="Run configuration" title={webPulse ? 'Java Run and Debug require the Ather Studio desktop app.' : launchCatalogError || (webDirHandle || virtualFiles ? 'Use Open Project with the absolute folder path to enable Java Run and Debug.' : selectedLaunch?.className)} value={selectedLaunch?.path || ''} onChange={(event) => {
               if (event.target.value === ':configure') showRun()
               else setLaunchTarget(event.target.value)
             }}>
+              {supportsBaseSelect && (
+                <button type="button">
+                  <span className="launch-selected-label">
+                    {selectedLaunch
+                      ? selectedLaunch.className.split('.').at(-1)
+                      : (webDirHandle || virtualFiles ? 'Open workspace to run Java' : launchCatalogError ? 'Java discovery unavailable' : 'No main class found')}
+                  </span>
+                </button>
+              )}
               {!selectedLaunch && <option value="">{webDirHandle || virtualFiles ? 'Open workspace to run Java' : launchCatalogError ? 'Java discovery unavailable' : 'No main class found'}</option>}
               {launchCatalog.applications.map((item) => <option key={item.path} value={item.path}>{item.className.split('.').at(-1)}</option>)}
               <option value=":configure">Edit Configurations…</option>
@@ -3461,7 +5067,19 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             </button>
             <button type="button" className="ghost run-toggle" onClick={showRun} aria-label="Edit Run/Debug configurations" title="Edit Run/Debug configurations"><PopIcon name="more" size={15} /></button>
           </div></>}
-          {mode !== 'chat' && <button className="ghost workbench-icon-button" title="Search Everywhere (Double Shift)" aria-label="Search Everywhere" onClick={() => setSearchEverywhere(true)}><WorkbenchIcon name="search" /></button>}
+          {mode !== 'chat' && (
+            <button
+              type="button"
+              className="ghost workbench-icon-button workbench-command-trigger"
+              title="Search Everywhere (Double Shift)"
+              aria-label="Search Everywhere"
+              onClick={() => setSearchEverywhere(true)}
+            >
+              <WorkbenchIcon name="search" />
+              <span className="command-trigger-label">Search…</span>
+              <kbd className="command-trigger-kbd" aria-hidden="true">⇧⇧</kbd>
+            </button>
+          )}
           <div className="picker-wrap">
             <button
               className="model-btn workbench-icon-button"
@@ -3476,7 +5094,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               <>
                 <div className="picker-overlay" onClick={() => setPickerOpen(false)} />
                 <div className="model-menu" role="dialog" aria-label="Choose AI model" onClick={(e) => e.stopPropagation()}>
-                  <header className="model-menu-head">
+      <header className="model-menu-head">
                     <span className="pop-badge small"><PopIcon name="sparkle" size={16} /></span>
                     <div className="pop-titles">
                       <strong>AI Model</strong>
@@ -3794,8 +5412,9 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <div className="side-head">
             {workspace.root ? (
               <>
-                <span title={workspace.root}>{workspace.name}</span>
+                <span title={workspace.root}>{openProjects.length > 1 ? `Projects (${openProjects.length})` : workspace.name}</span>
                 <div className="side-head-actions">
+                  <button className="ghost tiny" onClick={openFolderPicker} aria-label="Add project to window" title="Open / Add Project to Window"><PopIcon name="folderPlus" size={15} /></button>
                   <button className="ghost tiny" onClick={(event) => {
                     const anchor = event.currentTarget.getBoundingClientRect()
                     openProjectMenu({ clientX: anchor.left, clientY: anchor.bottom, preventDefault() {} }, tree)
@@ -3813,11 +5432,11 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                   }}><PopIcon name="more" size={15} /></button>
                   {projectViewPosition && createPortal(
                     <div className="project-view-popup" id="project-view-popup" role="group" aria-label="Project view options" style={projectViewPosition}>
-                      <button type="button" autoFocus onClick={() => { setProjectViewPosition(null); openFolderPicker() }}>Open Project…</button>
+                      <button type="button" autoFocus onClick={() => { setProjectViewPosition(null); openFolderPicker() }}>Add Project to Window…</button>
                       <label><input type="checkbox" checked={compactPackages} onChange={(event) => setCompactPackages(event.target.checked)} /> Compact Java packages</label>
                       <label><input type="checkbox" checked={foldersFirst} onChange={(event) => setFoldersFirst(event.target.checked)} /> Folders first</label>
                       <label><input type="checkbox" checked={structureOpen} onChange={toggleStructure} /> Show Structure</label>
-                      <button type="button" onClick={() => { setProjectViewPosition(null); closeProject(true) }}>Remove Project from Sidebar</button>
+                      <button type="button" onClick={() => { setProjectViewPosition(null); void closeProject(true) }}>Close {workspace.name}</button>
                     </div>, document.body
                   )}
                   <button className="ghost tiny" onClick={() => setLeftOpen(false)} title={`Hide Sidebar${kbHint('toggleFileTree')}`}><PopIcon name="chevronLeft" size={14} /></button>
@@ -3850,17 +5469,75 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={workspace.root ? "Search files..." : "Open project to search"}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && search) {
+                  e.preventDefault()
+                  setSearch('')
+                }
+              }}
+              placeholder={workspace.root ? "Search files or text..." : "Open project to search"}
               disabled={!workspace.root}
             />
+            {search && (
+              <button
+                type="button"
+                className="ghost tiny search-box-clear"
+                aria-label="Clear search"
+                title="Clear search"
+                onClick={() => setSearch('')}
+              >
+                ×
+              </button>
+            )}
           </div>
-          {search.trim().length >= 2 ? (
+          {search.trim().length >= 1 ? (
             <div className="hits">
               {hits.map((h, i) => {
-                const fileName = h.path ? h.path.split(/[\\/]/).pop() : 'file'
+                const fileName = h.name || (h.path ? h.path.split(/[\\/]/).pop() : 'file')
+                const isFileHit = h.type === 'file'
+                const runnableApp = isFileHit && (!h.projectRoot || h.projectRoot === workspace.root)
+                  ? launchCatalog.applications.find((app) => app.path === h.path)
+                  : null
                 return (
-                  <div key={`${h.path}:${h.line}:${i}`} className="hit" onClick={() => openFile(h.path)}>
-                    <div className="p">{fileName}:{h.line}</div>
+                  <div
+                    key={`${h.type || 'content'}:${h.projectRoot || ''}:${h.path}:${h.line}:${i}`}
+                    className={`hit${isFileHit ? ' hit-file' : ''}`}
+                    onClick={() => {
+                      if (h.projectRoot && h.projectRoot !== workspace.root) {
+                        void activateProject(h.projectRoot, { openPath: h.path })
+                        return
+                      }
+                      void openFile(h.path).then(() => {
+                        if (!isFileHit && h.line > 1) {
+                          setTimeout(() => setEditorJump({ path: h.path, line: h.line, at: Date.now() }), 50)
+                        }
+                      })
+                    }}
+                  >
+                    <div className="hit-row">
+                      <div className="p">
+                        {isFileHit && (
+                          <span className={`hit-badge${runnableApp ? ' is-main' : ''}`}>
+                            {runnableApp ? 'Main' : 'File'}
+                          </span>
+                        )}
+                        <span>{isFileHit ? fileName : `${fileName}:${h.line}`}</span>
+                      </div>
+                      {runnableApp && (
+                        <button
+                          type="button"
+                          className="ghost tiny hit-run-btn"
+                          title={`Run ${runnableApp.className.split('.').at(-1)}.main()`}
+                          aria-label={`Run ${fileName}`}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void executeApplication(false, runnableApp)
+                          }}
+                        >
+                          <TreeIcon name="play" />
+                        </button>
+                      )}
+                    </div>
                     <div className="l">{h.preview}</div>
                   </div>
                 )
@@ -3868,8 +5545,177 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               {!hits.length && <div className="empty"><p>No matches</p></div>}
             </div>
           ) : (
-            <div className="tree">
-              {workspace.root && tree ? (
+            <div
+              className="tree"
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (!canCreateInProject || !tree) return
+                if (event.target?.closest?.('input, textarea, select')) return
+                const targetPath = selectedTreePath || active || ''
+                const node = findTreeNodeByPath(tree, targetPath) || tree
+                const mod = event.ctrlKey || event.metaKey
+                const key = event.key.toLowerCase()
+                if (mod && !event.altKey && !event.shiftKey && key === 'x') {
+                  if (!node?.path) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  cutProjectItem(node)
+                } else if (mod && !event.altKey && !event.shiftKey && key === 'c') {
+                  if (!node?.path) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  copyProjectItem(node)
+                } else if (mod && !event.altKey && !event.shiftKey && key === 'v') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  void pasteIntoNode(node)
+                } else if (!mod && !event.altKey && event.shiftKey && event.key === 'F6') {
+                  if (!node?.path) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  void renameProjectItem(node)
+                } else if (!mod && !event.altKey && !event.shiftKey && event.key === 'F6') {
+                  if (!node?.path) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  openTransferDialog('move', node)
+                } else if (!mod && !event.altKey && !event.shiftKey && event.key === 'F5') {
+                  if (!node?.path) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  openTransferDialog('copy', node)
+                } else if (!mod && !event.altKey && !event.shiftKey && event.key === 'Delete') {
+                  if (!node?.path) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  confirmProjectFileDelete(node)
+                }
+              }}
+            >
+              {openProjects.length > 1 ? (
+                openProjects.map((proj) => {
+                  const isActiveProj = proj.root === workspace.root
+                  const projTree = isActiveProj ? tree : proj.tree
+                  const projOpenDirs = isActiveProj ? openDirs : (proj.openDirs instanceof Set ? proj.openDirs : new Set(proj.openDirs || ['']))
+                  const isExpanded = projOpenDirs.has('')
+                  const projChildren = projTree?.children
+                    ? (foldersFirst ? projTree.children : projTree.children.slice().sort((a, b) => a.name.localeCompare(b.name)))
+                    : []
+                  return (
+                    <section key={proj.root} className={`project-section${isActiveProj ? ' is-active' : ''}`}>
+                      <div className="project-section-head">
+                        <button
+                          type="button"
+                          className="project-section-toggle"
+                          title={proj.root}
+                          aria-expanded={isExpanded}
+                          onClick={() => {
+                            if (isActiveProj) toggleDir('')
+                            else void activateProject(proj.root)
+                          }}
+                          onContextMenu={(event) => {
+                            if (!isActiveProj) void activateProject(proj.root)
+                            if (projTree) openProjectMenu(event, projTree)
+                          }}
+                        >
+                          <span aria-hidden="true" className={`project-tree-chevron ${isExpanded ? 'expanded' : ''}`} />
+                          <span className="project-tree-icon folder"><TreeIcon name="folder" /></span>
+                          <span className="project-section-name">{proj.name}</span>
+                          {isActiveProj && <span className="project-active-dot" title="Active project" />}
+                        </button>
+                        <div className="project-section-actions">
+                          <button
+                            type="button"
+                            className="ghost tiny"
+                            title={`Collapse/Expand ${proj.name}`}
+                            aria-label={`Toggle ${proj.name}`}
+                            onClick={() => toggleProjectDir(proj.root, '')}
+                          >
+                            <TreeIcon name={isExpanded ? 'collapse' : 'expand'} />
+                          </button>
+                          <button
+                            type="button"
+                            className="ghost tiny"
+                            title={`Close ${proj.name}`}
+                            aria-label={`Close ${proj.name}`}
+                            onClick={() => void closeProject(false, proj.root)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                      {isExpanded && (
+                        projTree ? (
+                          <div className="project-section-children">
+                            {projChildren.map((child) => (
+                              <TreeNode
+                                key={`${proj.root}:${child.path || child.name}`}
+                                node={child}
+                                depth={1}
+                                active={isActiveProj ? active : ''}
+                                onOpen={(filePath) => {
+                                  if (isActiveProj) void openFile(filePath)
+                                  else void activateProject(proj.root, { openPath: filePath })
+                                }}
+                                openDirs={projOpenDirs}
+                                toggleDir={(dirPath) => toggleProjectDir(proj.root, dirPath)}
+                                loadDirectory={proj.virtualFiles ? null : (isActiveProj ? loadProjectDirectory : (dirPath, signal) => loadInactiveProjectDirectory(proj, dirPath, signal))}
+                                onProjectMenu={(event, node) => {
+                                  if (!isActiveProj) void activateProject(proj.root)
+                                  openProjectMenu(event, node)
+                                }}
+                                compactPackages={compactPackages}
+                                foldersFirst={foldersFirst}
+                                fileErrors={isActiveProj ? fileErrors : undefined}
+                                selectedTreePath={isActiveProj ? selectedTreePath : ''}
+                                onSelectTreePath={setSelectedTreePath}
+                                cutPath={isActiveProj && fileClipboard?.mode === 'cut' ? fileClipboard.path : ''}
+                                dragOverPath={isActiveProj ? dragOverTreePath : null}
+                                canDrag={isActiveProj && canCreateInProject}
+                                onDragStartNode={(node) => setDraggedTreePath(node.path)}
+                                onDragOverNode={(event, targetNode) => {
+                                  if (!isActiveProj) return
+                                  const source = draggedTreePath || event.dataTransfer.getData('text/plain')
+                                  const targetDir = targetNode.type === 'dir' ? targetNode.path : parentFolder(targetNode.path)
+                                  if (!source || targetDir === source || targetDir.startsWith(source + '/') || parentFolder(source) === targetDir) {
+                                    setDragOverTreePath(null)
+                                    return
+                                  }
+                                  event.preventDefault()
+                                  event.dataTransfer.dropEffect = 'move'
+                                  if (dragOverTreePath !== targetDir) setDragOverTreePath(targetDir)
+                                }}
+                                onDragLeaveNode={(event, targetNode) => {
+                                  if (!isActiveProj || event.currentTarget.contains(event.relatedTarget)) return
+                                  const targetDir = targetNode.type === 'dir' ? targetNode.path : parentFolder(targetNode.path)
+                                  if (dragOverTreePath === targetDir) setDragOverTreePath(null)
+                                }}
+                                onDropNode={(event, targetNode) => {
+                                  if (!isActiveProj) return
+                                  event.preventDefault()
+                                  event.stopPropagation()
+                                  const source = draggedTreePath || event.dataTransfer.getData('text/plain')
+                                  const targetDir = targetNode.type === 'dir' ? targetNode.path : parentFolder(targetNode.path)
+                                  setDraggedTreePath('')
+                                  setDragOverTreePath(null)
+                                  if (!source || targetDir === source || targetDir.startsWith(source + '/') || parentFolder(source) === targetDir) return
+                                  void moveProjectItem(source, targetDir)
+                                }}
+                                onDragEndNode={() => {
+                                  setDraggedTreePath('')
+                                  setDragOverTreePath(null)
+                                }}
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="empty"><p>Loading tree</p></div>
+                        )
+                      )}
+                    </section>
+                  )
+                })
+              ) : workspace.root && tree ? (
                 <TreeNode
                   node={tree}
                   depth={0}
@@ -3882,6 +5728,42 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                   compactPackages={compactPackages}
                   foldersFirst={foldersFirst}
                   fileErrors={fileErrors}
+                  selectedTreePath={selectedTreePath}
+                  onSelectTreePath={setSelectedTreePath}
+                  cutPath={fileClipboard?.mode === 'cut' ? fileClipboard.path : ''}
+                  dragOverPath={dragOverTreePath}
+                  canDrag={canCreateInProject}
+                  onDragStartNode={(node) => setDraggedTreePath(node.path)}
+                  onDragOverNode={(event, targetNode) => {
+                    const source = draggedTreePath || event.dataTransfer.getData('text/plain')
+                    const targetDir = targetNode.type === 'dir' ? targetNode.path : parentFolder(targetNode.path)
+                    if (!source || targetDir === source || targetDir.startsWith(source + '/') || parentFolder(source) === targetDir) {
+                      setDragOverTreePath(null)
+                      return
+                    }
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'move'
+                    if (dragOverTreePath !== targetDir) setDragOverTreePath(targetDir)
+                  }}
+                  onDragLeaveNode={(event, targetNode) => {
+                    if (event.currentTarget.contains(event.relatedTarget)) return
+                    const targetDir = targetNode.type === 'dir' ? targetNode.path : parentFolder(targetNode.path)
+                    if (dragOverTreePath === targetDir) setDragOverTreePath(null)
+                  }}
+                  onDropNode={(event, targetNode) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    const source = draggedTreePath || event.dataTransfer.getData('text/plain')
+                    const targetDir = targetNode.type === 'dir' ? targetNode.path : parentFolder(targetNode.path)
+                    setDraggedTreePath('')
+                    setDragOverTreePath(null)
+                    if (!source || targetDir === source || targetDir.startsWith(source + '/') || parentFolder(source) === targetDir) return
+                    void moveProjectItem(source, targetDir)
+                  }}
+                  onDragEndNode={() => {
+                    setDraggedTreePath('')
+                    setDragOverTreePath(null)
+                  }}
                 />
               ) : !workspace.root ? (
                 <div className="no-project-box">
@@ -3905,7 +5787,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                 }}
                 title="Drag to resize Structure panel (Double-click to reset)"
               />
-              <header className="structure-header">
+      <header className="structure-header">
                 <div className="structure-title-row">
                   <span className="structure-title">Structure</span>
                   {current?.path && (
@@ -4591,6 +6473,44 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                         jump={editorJump}
                         applications={launchCatalog.applications}
                         onNavigate={handleNavigateSymbol}
+                        onFindUsages={handleFindUsages}
+                        onRecordHistory={pushNavLocation}
+                        onMatchingBraceChange={setMatchingBraceInfo}
+                        onCaretChange={setCaretState}
+                        onCopySnippet={handleCopySnippet}
+                        onPeekSymbol={handlePeekSymbol}
+                        onUndo={undoLastChange}
+                        onRedo={redoLastChange}
+                        insertSnippetRequest={insertSnippetRequest}
+                        editorHud={
+                          <IdeEditorWidgetsHud
+                            path={current.path}
+                            code={current.content}
+                            caretLine={caretState.path === current.path ? caretState.line : 1}
+                            enabledWidgets={widgetPrefs.enabled}
+                            peekState={peekState}
+                            onClosePeek={() => setPeekState(null)}
+                            onOpenPeekTab={(p) => {
+                              setPeekState(null)
+                              handleNavigateSymbol(p.path, p.symbol, 0, { line: p.line })
+                            }}
+                            inlinePanel={inlineWidgetLens}
+                            onSetInlinePanel={setInlineWidgetLens}
+                            onJumpLine={(line) => setEditorJump({ path: current.path, line, at: Date.now() })}
+                            onApplyTextReplace={(before, after) => {
+                              if (current.content.includes(before)) {
+                                updateContent(current.content.replace(before, after))
+                              }
+                            }}
+                            onReplaceCode={(nextCode) => {
+                              if (typeof nextCode === 'string') updateContent(nextCode)
+                            }}
+                            onAskAiOptimize={(diff) => {
+                              setDraft(`Optimize ${current.path}: ${diff.title}\n\`\`\`java\n${diff.before}\n\`\`\``)
+                              openChat()
+                            }}
+                          />
+                        }
                         mainLine={activeMain ? outline.find((item) => item.runnable)?.line : undefined}
                         onRunMain={activeMain ? () => executeApplication(false, activeMain) : undefined}
                         onDebugMain={activeMain ? () => executeApplication(true, activeMain) : undefined}
@@ -4600,11 +6520,20 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                         value={current.content}
                         fontSize={settings.editorFontSize || 13}
                         wordWrap={settings.editorWordWrap}
+                        autocomplete={settings.editorAutocomplete !== false}
+                        showLineNumbers={showLineNumbers}
+                        onToggleLineNumbers={toggleLineNumbers}
                         onChange={updateContent}
                         outline={outline}
                         externalFoldedLines={editorFolds}
                         onExternalToggleFold={toggleEditorFold}
                         onValidationChange={handleValidationChange}
+                        onRenameFileToClass={renameActiveJavaFileTo}
+                        onRenameSymbol={handleRenameEditorSymbol}
+                        onRevealFolder={(dirPath) => revealFile(dirPath || current.path)}
+                        projectClasses={projectJavaClasses}
+                        tabSize={settings.editorTabSize || (current.path.endsWith('.java') ? 4 : 2)}
+                        editorCommandRequest={editorCommandRequest}
                       keymap={keymapBindings}
                       />
                       <div className="editor-split-divider" />
@@ -4620,6 +6549,44 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       jump={editorJump}
                       applications={launchCatalog.applications}
                       onNavigate={handleNavigateSymbol}
+                      onFindUsages={handleFindUsages}
+                      onRecordHistory={pushNavLocation}
+                      onMatchingBraceChange={setMatchingBraceInfo}
+                      onCaretChange={setCaretState}
+                      onCopySnippet={handleCopySnippet}
+                      onPeekSymbol={handlePeekSymbol}
+                      onUndo={undoLastChange}
+                      onRedo={redoLastChange}
+                      insertSnippetRequest={insertSnippetRequest}
+                      editorHud={
+                        <IdeEditorWidgetsHud
+                          path={current.path}
+                          code={current.content}
+                          caretLine={caretState.path === current.path ? caretState.line : 1}
+                          enabledWidgets={widgetPrefs.enabled}
+                          peekState={peekState}
+                          onClosePeek={() => setPeekState(null)}
+                          onOpenPeekTab={(p) => {
+                            setPeekState(null)
+                            handleNavigateSymbol(p.path, p.symbol, 0, { line: p.line })
+                          }}
+                          inlinePanel={inlineWidgetLens}
+                          onSetInlinePanel={setInlineWidgetLens}
+                          onJumpLine={(line) => setEditorJump({ path: current.path, line, at: Date.now() })}
+                          onApplyTextReplace={(before, after) => {
+                            if (current.content.includes(before)) {
+                              updateContent(current.content.replace(before, after))
+                            }
+                          }}
+                          onReplaceCode={(nextCode) => {
+                            if (typeof nextCode === 'string') updateContent(nextCode)
+                          }}
+                          onAskAiOptimize={(diff) => {
+                            setDraft(`Optimize ${current.path}: ${diff.title}\n\`\`\`java\n${diff.before}\n\`\`\``)
+                            openChat()
+                          }}
+                        />
+                      }
                       mainLine={activeMain ? outline.find((item) => item.runnable)?.line : undefined}
                       onRunMain={activeMain ? () => executeApplication(false, activeMain) : undefined}
                       onDebugMain={activeMain ? () => executeApplication(true, activeMain) : undefined}
@@ -4629,15 +6596,45 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       value={current.content}
                       fontSize={settings.editorFontSize || 13}
                       wordWrap={settings.editorWordWrap}
+                      autocomplete={settings.editorAutocomplete !== false}
+                      showLineNumbers={showLineNumbers}
+                      onToggleLineNumbers={toggleLineNumbers}
                       onChange={updateContent}
                       outline={outline}
                       externalFoldedLines={editorFolds}
                       onExternalToggleFold={toggleEditorFold}
                       onValidationChange={handleValidationChange}
+                      onRenameFileToClass={renameActiveJavaFileTo}
+                      onRenameSymbol={handleRenameEditorSymbol}
+                      onRevealFolder={(dirPath) => revealFile(dirPath || current.path)}
+                      projectClasses={projectJavaClasses}
+                      tabSize={settings.editorTabSize || (current.path.endsWith('.java') ? 4 : 2)}
+                      editorCommandRequest={editorCommandRequest}
                       keymap={keymapBindings}
                     />
                   )}
                   <div className="editor-bar">
+                    {current.path.endsWith('.java') && matchingBraceInfo?.path === current.path && matchingBraceInfo?.line > 0 && (
+                      <button
+                        type="button"
+                        className="ghost tiny editor-bar-brace"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          if (typeof matchingBraceInfo.caretOffset === 'number') {
+                            pushNavLocation({ path: current.path, offset: matchingBraceInfo.caretOffset })
+                          }
+                          setEditorJump({
+                            path: current.path,
+                            offset: matchingBraceInfo.offset,
+                            unfold: true,
+                            at: Date.now()
+                          })
+                        }}
+                        title={`Jump to matching ${matchingBraceInfo.label} on line ${matchingBraceInfo.line}`}
+                      >
+                        Matching {matchingBraceInfo.label} on line {matchingBraceInfo.line}
+                      </button>
+                    )}
                     <span className="path" role="status">{editorNotice || current.path}</span>
                     <div className="editor-bar-actions">
                       {current.path.endsWith('.java') && /\bstatic\s+void\s+main\s*\(/.test(current.content) && (
@@ -4699,7 +6696,7 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
               }}
               title="Drag to resize Maven panel (Double-click to reset)"
             />
-            <header><strong>Maven</strong><button className="ghost tiny" onClick={toggleMaven} aria-label="Hide Maven">×</button></header>
+      <header><strong>Maven</strong><button className="ghost tiny" onClick={toggleMaven} aria-label="Hide Maven">×</button></header>
             <MavenLifecycle key={workspace.root} onOpenPom={openFile} tree={webDirHandle || virtualFiles ? null : tree} project={workspace.name} onReload={reloadMavenTree} options={mavenOptions} setOptions={setMavenOptions} onRun={(pom, goal) => {
               setTerminalOpen(false)
               setVcsOpen(false)
@@ -5279,6 +7276,11 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         <span className="status-crumb">
           <span className="status-project-badge"><PopIcon name="folder" size={14} /></span>
           <span>{workspace.name || 'No project'}</span>
+          {vcsState?.isRepo && vcsState.branch && (
+            <span className="status-branch-pill" title={`Git branch: ${vcsState.branch}`}>
+              <PopIcon name="git" size={12} /> {vcsState.branch}
+            </span>
+          )}
           {current && (
             <>
               <span className="status-sep">›</span>
@@ -5289,13 +7291,79 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             </>
           )}
         </span>
-        {current && (
-          <span className="workbench-encoding">
-            <span>{current.content?.includes('\r\n') ? 'CRLF' : 'LF'}</span>
-            <span>UTF-8</span>
-            <span>{current.path.endsWith('.java') ? '4 spaces' : '2 spaces'}</span>
-          </span>
-        )}
+        <span className="workbench-encoding">
+          {appRunning && (
+            <span className="status-task-pill" title="Application running">
+              <span className="status-task-dot" /> Running
+            </span>
+          )}
+          {current && (
+            <>
+              <button
+                type="button"
+                className="status-action-btn"
+                onClick={() => sendEditorCommand('gotoLine')}
+                title="Go to Line (Ctrl+G)"
+              >
+                Ln {caretState.path === current.path ? caretState.line : 1}, Col {caretState.path === current.path ? (caretState.column || 1) : 1}
+                {caretState.path === current.path && caretState.selectionLength > 0 ? ` (${caretState.selectionLength} sel)` : ''}
+              </button>
+              <button
+                type="button"
+                className="status-action-btn"
+                onClick={toggleLineEndings}
+                title="Toggle CRLF / LF line separator"
+              >
+                {current.content?.includes('\r\n') ? 'CRLF' : 'LF'}
+              </button>
+              <span>UTF-8</span>
+              <button
+                type="button"
+                className="status-action-btn"
+                onClick={toggleEditorTabSize}
+                title="Click to toggle 2 / 4 spaces indent"
+              >
+                {settings.editorTabSize || (current.path.endsWith('.java') ? 4 : 2)} spaces
+              </button>
+            </>
+          )}
+          {launchCatalog.jdks?.[0]?.label && (
+            <span className="status-jdk-pill" title={`Active JDK: ${launchCatalog.jdks[0].label}`}>
+              {launchCatalog.jdks[0].label}
+            </span>
+          )}
+          {isWinterDark && (
+            <span className="winter-status-badge" title="Winter Dark Ice Effect">
+              <svg className="winter-status-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 2v20M4 7l16 10M20 7L4 17" />
+              </svg>
+              <span>Winter Ice</span>
+            </span>
+          )}
+        </span>
+        <div className="workbench-widget-strip" role="group" aria-label="IDE Widgets HUD">
+          {widgetPrefs.enabled?.preCommit !== false && (() => {
+            const count = analyzePreCommit(tabs, current).length
+            return (
+              <button
+                type="button"
+                className="wb-pill"
+                onClick={() => openWidgetsHub('Analyzer')}
+                title="Pre-Commit Guard (#6)"
+              >
+                <span>{count ? `${count} guard` : 'Clean'}</span>
+              </button>
+            )
+          })()}
+          <button
+            type="button"
+            className={`wb-pill wb-hub-btn ${widgetsOpen ? 'is-active' : ''}`}
+            onClick={() => openWidgetsHub('all')}
+            title="Open IDE Widgets Hub (Alt+W)"
+          >
+            <span>Widgets · 13</span>
+          </button>
+        </div>
       </footer>
 
       {/* Mobile Bottom Navigation Dock */}
@@ -5476,7 +7544,17 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
         <SearchEverywhere
           tree={tree}
           tabs={tabs}
-          onOpen={openFile}
+          workspace={workspace}
+          openProjects={openProjects}
+          applications={launchCatalog.applications}
+          onRunApplication={(app) => void executeApplication(false, app)}
+          onOpen={(filePath, projectRoot) => {
+            if (projectRoot && projectRoot !== workspace.root) {
+              void activateProject(projectRoot, { openPath: filePath })
+            } else {
+              void openFile(filePath)
+            }
+          }}
           onClose={() => setSearchEverywhere(false)}
           actions={[
             { name: 'Open Project', run: openFolderPicker },
@@ -5484,8 +7562,66 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             { name: 'Run Application', run: showRun },
             { name: 'Browse Server Workspace', run: openFolderPicker },
             { name: 'New Markdown', run: () => createNewFile() },
+            { name: showLineNumbers ? 'Hide Line Numbers' : 'Show Line Numbers', run: toggleLineNumbers },
+            { name: 'IDE Widgets Hub (13)', run: () => openWidgetsHub('all') },
+            { name: 'Clipboard Ring (Ctrl+Shift+V)', run: () => openWidgetsHub('Tools') },
             { name: 'Settings', run: () => setSettingsOpen(true) }
           ]}
+        />
+      )}
+
+      {symbolUsages && mode !== 'chat' && (
+        <SymbolUsagesDialog
+          symbol={symbolUsages.symbol}
+          kind={symbolUsages.kind}
+          items={symbolUsages.items}
+          onSelect={(item) => {
+            const sourcePath = symbolUsages.sourcePath
+            const sourceOffset = symbolUsages.sourceOffset
+            const sym = symbolUsages.symbol
+            setSymbolUsages(null)
+            handleNavigateSymbol(item.path, sym, item.offset || 0, {
+              line: item.line,
+              fromPath: sourcePath,
+              fromOffset: sourceOffset
+            })
+          }}
+          onClose={() => setSymbolUsages(null)}
+        />
+      )}
+
+      {widgetsOpen && mode !== 'chat' && (
+        <IdeWidgetsDock
+          open={widgetsOpen}
+          initialTab={widgetsTab}
+          onClose={() => setWidgetsOpen(false)}
+          current={current}
+          tabs={tabs}
+          caretLine={caretState.path === current?.path ? caretState.line : 1}
+          clipboardRing={clipboardRing}
+          onInsertSnippet={handleInsertSnippet}
+          onRestoreSnapshot={(restoredText) => {
+            if (current && typeof restoredText === 'string') {
+              updateContent(restoredText)
+            }
+          }}
+          onJumpLine={(line) => {
+            if (current?.path) {
+              setEditorJump({ path: current.path, line, at: Date.now() })
+            }
+          }}
+          onJumpFrame={(targetFile, line) => {
+            handleNavigateSymbol(targetFile, null, 0, { line })
+          }}
+          onOpenInlineLens={(lens) => setInlineWidgetLens(lens)}
+          onPeekCursor={() => handlePeekSymbol(caretState.word, { path: current?.path, value: current?.content })}
+          onRunMain={() => executeApplication(false, activeMain || selectedLaunch)}
+          onAskAi={(msg) => {
+            setDraft(msg)
+            openChat()
+          }}
+          enabledWidgets={widgetPrefs.enabled}
+          onToggleWidgetEnabled={toggleWidgetEnabled}
         />
       )}
 
@@ -5892,7 +8028,14 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
             <div className="sheet-handle" />
             <div className="mobile-menu-head">
               <div className="mark">
-                <div className="mark-orb" />
+                <div className={`mark-orb${isWinterDark ? ' is-winter-emblem' : ''}`} title="Ather Studio">
+                  {isWinterDark && (
+                    <>
+                      <span className="ather-word-icon" aria-label="ATHER">ATHER</span>
+                      <span className="ather-ice-sheen" aria-hidden="true" />
+                    </>
+                  )}
+                </div>
                 <div>
                   <h1>Aether Studio</h1>
                   <span>Settings &amp; Tools</span>

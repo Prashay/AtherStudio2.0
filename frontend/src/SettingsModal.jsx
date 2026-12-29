@@ -2,13 +2,23 @@ import React, { useState, useEffect } from 'react'
 import PopIcon from './PopupIcons.jsx'
 import KeymapSettings from './KeymapSettings.jsx'
 import { normalizeKeymap } from './keymap.js'
+import focusLeopardBackdrop from './theme-wallpapers/focus-leopard-backdrop.jpg'
+import obsidianWaveBackdrop from './theme-wallpapers/obsidian-wave-backdrop.jpg'
+
+export const AMBIENT_BACKDROPS = [
+  { id: 'obsidian-wave', label: 'Obsidian Curve', src: obsidianWaveBackdrop },
+  { id: 'focus-leopard', label: 'Focus Leopard', src: focusLeopardBackdrop }
+]
 
 export const SETTINGS_KEY = 'aether.settings.v1'
 
 export const DEFAULT_SETTINGS = {
   userName: '',
   theme: 'theme-default',
-  workbenchTheme: 'mono-graphite',
+  workbenchTheme: 'raycast',
+  ambientGlassEnabled: true,
+  ambientGlassBackdrop: 'obsidian-wave',
+  ambientGlassOpacity: 0.12,
   uiDensity: 'comfortable',
   defaultModel: 'aether-spark',
   customInstructions: '',
@@ -19,6 +29,8 @@ export const DEFAULT_SETTINGS = {
   editorFontFamily: 'JetBrains Mono, Fira Code, monospace',
   editorTabSize: 2,
   editorWordWrap: true,
+  editorLineNumbers: true,
+  editorAutocomplete: true,
   mdDefaultMode: 'reader', // 'reader' | 'split' | 'edit'
   enabledViews: { ide: true, agent: true, studio: true, dashboard: true },
   keymap: { preset: 'intellij', overrides: {} },
@@ -43,7 +55,7 @@ export function normalizeEnabledViews(value) {
   return out
 }
 
-export const WORKBENCH_THEMES = ['light', 'glass', 'liquid', 'mono-graphite', 'mono-slate', 'mono-ink', 'mono-stone']
+export const WORKBENCH_THEMES = ['light', 'glass', 'liquid', 'winter-dark', 'raycast', 'linear', 'mono-graphite', 'mono-slate', 'mono-ink', 'mono-stone']
 
 // Retired themes move to their closest current one.
 const RETIRED_THEMES = {
@@ -279,14 +291,18 @@ export function SettingsModal({
                     const views = normalizeEnabledViews(localSettings.enabledViews)
                     const isLast = views[id] && WORKSPACE_VIEWS.filter(([v]) => views[v]).length === 1
                     return (
-                      <label key={id} className="checkbox-label" title={isLast ? 'At least one view must stay enabled' : undefined}>
+                      <label key={id} className={`settings-switch-row workspace-view-row${isLast ? ' is-locked' : ''}`}
+                        title={isLast ? 'At least one view must stay enabled' : undefined}>
+                        <span><strong>{label}</strong><span className="field-desc">{desc}</span></span>
                         <input
                           type="checkbox"
+                          role="switch"
+                          className="settings-switch"
+                          aria-label={`Show ${label}`}
                           checked={views[id]}
                           disabled={isLast}
                           onChange={(e) => update('enabledViews', { ...views, [id]: e.target.checked })}
                         />
-                        <span><strong>{label}</strong> <span className="field-desc">— {desc}</span></span>
                       </label>
                     )
                   })}
@@ -300,6 +316,9 @@ export function SettingsModal({
                       ['light', 'Apple Light', '#f5f5f7'],
                       ['glass', 'Frosted Glass', '#342d29'],
                       ['liquid', 'Liquid Glass', 'linear-gradient(135deg, #3a3a3c, #1c1c1e 60%, #0a84ff)'],
+                      ['winter-dark', 'Winter Dark', 'linear-gradient(135deg, #050506 42%, #71717a 74%, #ffffff 100%)'],
+                      ['raycast', 'Raycast Command', 'linear-gradient(135deg, #121212 45%, #ff5757 74%, #ffffff 100%)'],
+                      ['linear', 'Linear Craft', 'linear-gradient(135deg, #010102 45%, #5e6ad2 78%, #f7f8f8 100%)'],
                       ['mono-graphite', 'Graphite Mono', 'linear-gradient(135deg, #3a3a40, #0b0b0c 70%)'],
                       ['mono-slate', 'Slate', 'linear-gradient(135deg, #2b3645, #0a0d12 65%, #8ea6c8)'],
                       ['mono-ink', 'Mono Ink', 'linear-gradient(135deg, #2a2a2a, #000 70%)'],
@@ -361,6 +380,56 @@ export function SettingsModal({
                       Compact
                     </button>
                   </div>
+                </div>
+
+                <div className="settings-field">
+                  <label className="settings-switch-row">
+                    <span>
+                      <strong>Glass Backdrop Effect</strong>
+                      <span className="field-desc">Subtle frosted glass panels over a low-opacity dark wallpaper.</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="settings-switch"
+                      aria-label="Enable Glass Backdrop Effect"
+                      checked={localSettings.ambientGlassEnabled !== false}
+                      onChange={(e) => update('ambientGlassEnabled', e.target.checked)}
+                    />
+                  </label>
+                  {localSettings.ambientGlassEnabled !== false && (
+                    <div className="ambient-glass-options">
+                      <div className="ambient-backdrop-grid">
+                        {AMBIENT_BACKDROPS.map((item) => {
+                          const active = (localSettings.ambientGlassBackdrop || 'obsidian-wave') === item.id
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={`ambient-backdrop-card ${active ? 'active' : ''}`}
+                              aria-pressed={active}
+                              onClick={() => update('ambientGlassBackdrop', item.id)}
+                            >
+                              <span className="ambient-backdrop-thumb" style={{ backgroundImage: `url(${item.src})` }} />
+                              <span className="ambient-backdrop-label">{item.label}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <label className="ambient-opacity-row">
+                        <span>Image Opacity</span>
+                        <input
+                          type="range"
+                          min="0.04"
+                          max="0.28"
+                          step="0.02"
+                          value={localSettings.ambientGlassOpacity ?? 0.12}
+                          onChange={(e) => update('ambientGlassOpacity', parseFloat(e.target.value))}
+                        />
+                        <code>{Math.round((localSettings.ambientGlassOpacity ?? 0.12) * 100)}%</code>
+                      </label>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -505,6 +574,30 @@ export function SettingsModal({
                     <span>Enable Word Wrap</span>
                   </label>
                   <p className="field-desc">Wrap long code and prose lines automatically instead of horizontal scroll.</p>
+                </div>
+
+                <div className="settings-field">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={localSettings.editorLineNumbers !== false}
+                      onChange={(e) => update('editorLineNumbers', e.target.checked)}
+                    />
+                    <span>Show Line Numbers</span>
+                  </label>
+                  <p className="field-desc">Display line numbers in the editor gutter.</p>
+                </div>
+
+                <div className="settings-field">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={localSettings.editorAutocomplete !== false}
+                      onChange={(e) => update('editorAutocomplete', e.target.checked)}
+                    />
+                    <span>Enable Autocomplete</span>
+                  </label>
+                  <p className="field-desc">Suggest declared variables, parameters, fields, and methods as you type (or with Ctrl+Space).</p>
                 </div>
               </div>
             )}

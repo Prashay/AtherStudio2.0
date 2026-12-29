@@ -1,30 +1,25 @@
 import React from 'react'
 
 const paths = {
-  folder: 'M3 19V5h7l2 3h9v11z',
-  package: 'M3 19V5h7l2 3h9v11z M9 13h6v4H9z',
-  file: 'M6 3h8l4 4v14H6z M14 3v5h4',
-  java: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z M15 9a4 4 0 1 0 0 6',
+  folder: 'M3.5 7.5a2 2 0 0 1 2-2h3.8l1.7 2h7.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9z',
+  package: 'M3.5 7.5a2 2 0 0 1 2-2h3.8l1.7 2h7.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9z M9 12.5h6v4H9z',
+  file: 'M6 4a1 1 0 0 1 1-1h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4z M14 3v5h4',
   method: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z M8 15V9l4 4 4-4v6',
   reload: 'M19 9a8 8 0 1 0 1 7m-1-12v5h-5',
-  execute: 'M3 5h18v14H3z M7 9l3 3-3 3m6 0h4',
   offline: 'm3 3 18 18M4 10a13 13 0 0 1 4-2m4-1a14 14 0 0 1 8 3m-13 4a8 8 0 0 1 5-2m-1 6h2',
   skip: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M6 18 18 6',
   expand: 'm8 9 4-4 4 4m-8 6 4 4 4-4',
   collapse: 'm8 5 4 4 4-4m-8 14 4-4 4 4',
-  play: 'm8 5 12 7-12 7z',
   trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
-  debug: 'M8 9h8v7a4 4 0 0 1-8 0z M9 9V7a3 3 0 0 1 6 0v2M9 5 7 3m8 2 2-2M4 10l4 2m-4 5 4-2m8-3 4-2m-4 5 4 2m-8-8v11',
-  stop: 'M6 6h12v12H6z',
   next: 'M4 15v-3a5 5 0 0 1 5-5h10m-4-4 4 4-4 4M5 19h14',
   into: 'M12 3v12m-5-5 5 5 5-5M5 20h14',
   out: 'M12 15V3m-5 5 5-5 5 5M5 20h14',
   breakpoint: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
   docker: 'M4 13h16c0 4-3.5 6-8 6s-8-2-8-6z M7 10h2v2H7z M10 10h2v2h-2z M13 10h2v2h-2z M10 7h2v2h-2z',
-  yaml: 'M6 3h8l4 4v14H6z M14 3v5h4 M9 13h6 M9 16h4',
+  yaml: 'M6 4a1 1 0 0 1 1-1h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4z M14 3v5h4 M9 13h6 M9 16h4',
   xml: 'M8 8l-4 4 4 4 M16 8l4 4-4 4 M13 7l-2 10',
   image: 'M4 5h16v14H4z M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z M4 16l4.5-4.5 3.5 3.5 3-3 5 4',
-  text: 'M6 3h8l4 4v14H6z M14 3v5h4 M8 11h8 M8 14h8 M8 17h5'
+  text: 'M6 4a1 1 0 0 1 1-1h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4z M14 3v5h4 M8 11h8 M8 14h8 M8 17h5'
 }
 
 export function fileIconName(name = '', isDir = false, isPackage = false) {
@@ -57,23 +52,71 @@ export default function TreeIcon({ name }) {
   if (name === 'js') return <i aria-hidden="true" className="tree-badge-icon tree-js-mark">{'JS'}</i>
   if (name === 'ts') return <i aria-hidden="true" className="tree-badge-icon tree-ts-mark">{'TS'}</i>
   if (name === 'css') return <i aria-hidden="true" className="tree-badge-icon tree-css-mark">{'#'}</i>
+
+  const svgProps = {
+    'aria-hidden': true,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.65,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round'
+  }
+
   if (name === 'play') {
-    return <svg aria-hidden="true" className="tree-svg-icon tree-svg-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="m7 5 13 7-13 7z" /></svg>
-  }
-  if (name === 'stop') {
-    return <svg aria-hidden="true" className="tree-svg-icon tree-svg-stop" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="5.5" width="13" height="13" rx="2" /></svg>
-  }
-  if (name === 'ai' || name === 'sparkles' || name === 'assistant') {
     return (
-      <svg aria-hidden="true" className="tree-svg-icon tree-svg-ai" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2.5C12 7.5 8 11.5 3 11.5C8 11.5 12 15.5 12 20.5C12 15.5 16 11.5 21 11.5C16 11.5 12 7.5 12 2.5Z" fill="currentColor" fillOpacity="0.22" />
-        <path d="M18.5 2.5C18.5 4.5 17 6 15 6C17 6 18.5 7.5 18.5 9.5C18.5 7.5 20 6 22 6C20 6 18.5 4.5 18.5 2.5Z" fill="currentColor" fillOpacity="0.3" />
+      <svg {...svgProps} className="tree-svg-icon tree-svg-play" width="15" height="15">
+        <path d="M7.5 5.4c0-.9 1-1.4 1.7-.9l10 6.6c.6.4.6 1.4 0 1.8l-10 6.6c-.7.5-1.7 0-1.7-.9V5.4Z" fill="currentColor" fillOpacity="0.32" />
       </svg>
     )
   }
-  if (name === 'folder-target') {
-    return <svg aria-hidden="true" className="tree-target-folder" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={paths.folder} /></svg>
+  if (name === 'debug') {
+    return (
+      <svg {...svgProps} className="tree-svg-icon tree-svg-debug" width="15" height="15">
+        <rect x="8" y="8" width="8" height="10" rx="4" fill="currentColor" fillOpacity="0.16" />
+        <path d="M9.5 8V6.5a2.5 2.5 0 0 1 5 0V8M4.5 11.5H8M16 11.5h3.5M5 16.5l3-1.5M19 16.5l-3-1.5M12 11v7" />
+      </svg>
+    )
+  }
+  if (name === 'stop') {
+    return (
+      <svg {...svgProps} className="tree-svg-icon tree-svg-stop" width="14" height="14">
+        <rect x="6.5" y="6.5" width="11" height="11" rx="3" fill="currentColor" fillOpacity="0.32" />
+      </svg>
+    )
+  }
+  if (name === 'java') {
+    return (
+      <svg {...svgProps} className="tree-svg-icon tree-svg-java" width="15" height="15">
+        <rect x="4" y="4" width="16" height="16" rx="4.5" fill="currentColor" fillOpacity="0.16" />
+        <path d="M13.5 8.5v5a2.5 2.5 0 0 1-5 0" />
+        <circle cx="13.5" cy="6.2" r="0.9" fill="currentColor" stroke="none" />
+      </svg>
+    )
+  }
+  if (name === 'execute') {
+    return (
+      <svg {...svgProps} className="tree-svg-icon tree-svg-execute" width="15" height="15">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="currentColor" fillOpacity="0.16" />
+        <path d="m7.5 10 3 2.5-3 2.5M12.5 15h4" />
+      </svg>
+    )
+  }
+  if (name === 'ai' || name === 'sparkles' || name === 'assistant') {
+    return (
+      <svg {...svgProps} className="tree-svg-icon tree-svg-ai" width="16" height="16">
+        <path d="M12 3c.7 4.2 2.8 6.3 7 7-4.2.7-6.3 2.8-7 7-.7-4.2-2.8-6.3-7-7 4.2-.7 6.3-2.8 7-7Z" fill="currentColor" fillOpacity="0.16" />
+        <path d="M18.5 15.5c.3 1.4 1.1 2.2 2.5 2.5-1.4.3-2.2 1.1-2.5 2.5-.3-1.4-1.1-2.2-2.5-2.5 1.4-.3 2.2-1.1 2.5-2.5Z" fill="currentColor" fillOpacity="0.24" />
+      </svg>
+    )
+  }
+  if (name === 'folder' || name === 'folder-target') {
+    return (
+      <svg {...svgProps} className={name === 'folder-target' ? 'tree-target-folder' : 'tree-svg-icon tree-svg-folder'} width="15" height="15">
+        <path d={paths.folder} fill="currentColor" fillOpacity="0.14" />
+      </svg>
+    )
   }
   const d = paths[name] || paths.file
-  return <svg aria-hidden="true" className={`tree-svg-icon tree-svg-${name}`} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+  return <svg {...svgProps} className={`tree-svg-icon tree-svg-${name}`} width="15" height="15"><path d={d} /></svg>
 }

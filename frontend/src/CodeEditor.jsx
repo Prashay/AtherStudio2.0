@@ -4,12 +4,26 @@ import PopIcon from './PopupIcons.jsx'
 import { javaHighlight, codeHighlight } from './javaHighlight.js'
 import { getJavaHint } from './javaHints.js'
 import { javaSnippet, javaMethodCompletion } from './javaSnippets.js'
+import { getJavaCompletions, getJavaParameterInfo, getJavaQuickDoc } from './javaCompletions.js'
+import {
+  inspectEnclosingJavaClass,
+  generateConstructor,
+  generateGettersSetters,
+  generateToString,
+  generateEqualsHashCode,
+  listOverridableMethods,
+  generateOverrideMethods,
+  extractVariable,
+  extractConstant,
+  extractMethod,
+  optimizeJavaImports
+} from './javaRefactor.js'
 import { javaClassNameFix } from './javaClassNameFix.js'
 import { javaVariableActions, makeJavaTypePackagePrivate, javaMethodActions, inferVariableType, getDefaultValueForType } from './javaQuickFixes.js'
 import { javaDiagnosticTarget, javaParameterSuggestion, javaReferenceChange } from './javaDiagnosticTarget.js'
 import { validateSyntax, formatJsonSource, formatYamlSource } from './syntaxValidation.js'
 import { insertJavaImport, javaImportSuggestions, maskJavaNonCode } from './javaImports.js'
-import { actionForEvent, resolveKeymap, DEFAULT_KEYMAP } from './keymap.js'
+import { KEYMAP_ACTIONS, actionForEvent, actionsForEvent, resolveKeymap, DEFAULT_KEYMAP, DOUBLE_ALT, createDoubleAltDetector } from './keymap.js'
 
 export default function CodeEditor({
   path,
@@ -17,8 +31,21 @@ export default function CodeEditor({
   onChange,
   fontSize,
   wordWrap,
+  autocomplete = true,
+  showLineNumbers = true,
+  onToggleLineNumbers,
   jump,
   onNavigate,
+  onFindUsages,
+  onRecordHistory,
+  onMatchingBraceChange,
+  onCaretChange,
+  onCopySnippet,
+  onPeekSymbol,
+  onUndo,
+  onRedo,
+  insertSnippetRequest,
+  editorHud,
   applications = [],
   mainLine,
   onRunMain,
@@ -32,6 +59,12 @@ export default function CodeEditor({
   externalFoldedLines,
   onExternalToggleFold,
   onValidationChange,
+  onRenameFileToClass,
+  onRenameSymbol,
+  onRevealFolder,
+  projectClasses = [],
+  tabSize = 2,
+  editorCommandRequest = null,
   keymap
 }) {
   const bindings = useMemo(() => keymap || resolveKeymap(DEFAULT_KEYMAP), [keymap])
@@ -52,6 +85,11 @@ export default function CodeEditor({
   const [validation, setValidation] = useState(null)
   const [importLine, setImportLine] = useState(null)
   const [importAnchor, setImportAnchor] = useState(null)
+  const [completionExplicit, setCompletionExplicit] = useState(false)
+  const [completionDismissed, setCompletionDismissed] = useState(false)
+  const [completionIndex, setCompletionIndex] = useState(0)
+  const skipCompletionReset = useRef(false)
+  const completionPopupRef = useRef(null)
   const [braceCaret, setBraceCaret] = useState(null)
   const [activeCaretLine, setActiveCaretLine] = useState(1)
   const [hoveredSymbol, setHoveredSymbol] = useState(null)
@@ -63,6 +101,8 @@ export default function CodeEditor({
   const [javaCheckRequest, setJavaCheckRequest] = useState(null) // { path, at } set by the hammer button
   const latestSource = useRef(value)
   latestSource.current = value
+  const doubleAltRef = useRef(null)
+  if (!doubleAltRef.current) doubleAltRef.current = createDoubleAltDetector()
   // The format result note in the corner fades after a moment.
   useEffect(() => {
     if (!formatStatus?.message) return
@@ -70,12 +110,20 @@ export default function CodeEditor({
     return () => clearTimeout(timer)
   }, [formatStatus])
   const [navHighlightLine, setNavHighlightLine] = useState(null)
+  const [scrollTopPx, setScrollTopPx] = useState(0)
+  const [paramInfoOpen, setParamInfoOpen] = useState(false)
+  const [paramInfoAnchor, setParamInfoAnchor] = useState(null)
+  const [quickDocData, setQuickDocData] = useState(null)
+  const [quickDocAnchor, setQuickDocAnchor] = useState(null)
+  const [generateModal, setGenerateModal] = useState(null)
+  const lastCommandRef = useRef(0)
 
   useEffect(() => {
     setHintTarget(null)
     setReferenceDraft(null)
     setDeclarationDraft(null)
     setShowClassActions(false)
+    setQuickDocData(null)
     pointerToken.current = null
     return () => clearTimeout(hintTimer.current)
   }, [path, value])
@@ -319,6 +367,7 @@ export default function CodeEditor({
   }, [isValidatable, isJava, path, workspace, javaCheckRequest])
 
   const syncScroll = (field) => {
+    setScrollTopPx(field.scrollTop || 0)
     if (gutter.current) gutter.current.scrollTop = field.scrollTop
     if (diagnosticsGutter.current) diagnosticsGutter.current.scrollTop = field.scrollTop
     if (highlight.current) {
@@ -354,22 +403,28 @@ export default function CodeEditor({
     const lineHeight = parseFloat(getComputedStyle(field).lineHeight) || 20
     field.scrollTop = Math.max(0, (line - 3) * lineHeight)
     syncScroll(field)
+    setActiveCaretLine(line)
+    if (isJava) {
+      const col = offset - field.value.lastIndexOf('\n', offset - 1) - 1
+      setBraceCaret({ path, line, column: Math.max(0, col) })
+    }
 
     // Smooth line flash highlight like IntelliJ / Eclipse
     setNavHighlightLine(line)
     setTimeout(() => {
       setNavHighlightLine((cur) => (cur === line ? null : cur))
     }, 1200)
-  }, [])
+  }, [path, isJava])
 
   // Navigate to symbol definition (intra-file or cross-file)
-  const pushNavHistory = useCallback((targetOffset, targetLen = 0, targetPath = path, targetSymbol = null) => {
+  const pushNavHistory = useCallback((targetOffset, targetLen = 0, targetPath = path, targetSymbol = null, fromOffset = null) => {
     if (targetPath && targetPath !== path && onNavigate) {
-      onNavigate(targetPath, targetSymbol, targetOffset)
+      onNavigate(targetPath, targetSymbol, targetOffset, { fromPath: path, fromOffset })
     } else {
+      if (typeof fromOffset === 'number') onRecordHistory?.({ path, offset: fromOffset })
       jumpToOffset(targetOffset, targetLen)
     }
-  }, [path, onNavigate, jumpToOffset])
+  }, [path, onNavigate, onRecordHistory, jumpToOffset])
 
   // Helper to extract identifier token at offset
   const getWordAtOffset = useCallback((text, offset) => {
@@ -503,30 +558,44 @@ export default function CodeEditor({
     const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const escaped = escapeRegex(word)
 
-    // Java keywords that should never be navigated
-    const JAVA_KEYWORDS = new Set([
-      'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class',
-      'const', 'continue', 'default', 'do', 'double', 'else', 'enum', 'extends', 'final',
-      'finally', 'float', 'for', 'goto', 'if', 'implements', 'import', 'instanceof', 'int',
-      'interface', 'long', 'native', 'new', 'package', 'private', 'protected', 'public',
-      'return', 'short', 'static', 'strictfp', 'super', 'switch', 'synchronized', 'this',
-      'throw', 'throws', 'transient', 'try', 'void', 'volatile', 'while', 'record', 'yield',
-      'var', 'sealed', 'permits', 'non-sealed'
+    // Keywords across Java / JS / TS / Python that should never be navigated
+    const KEYWORDS = new Set([
+      'abstract', 'assert', 'async', 'await', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class',
+      'const', 'continue', 'def', 'default', 'delete', 'do', 'double', 'elif', 'else', 'enum', 'except',
+      'export', 'extends', 'false', 'final', 'finally', 'float', 'for', 'from', 'function', 'goto', 'if',
+      'implements', 'import', 'in', 'instanceof', 'int', 'interface', 'lambda', 'let', 'long', 'native',
+      'new', 'none', 'None', 'null', 'package', 'pass', 'permits', 'private', 'protected', 'public',
+      'raise', 'record', 'return', 'sealed', 'self', 'short', 'static', 'strictfp', 'super', 'switch',
+      'synchronized', 'this', 'throw', 'throws', 'transient', 'true', 'True', 'False', 'try', 'typeof',
+      'undefined', 'var', 'void', 'volatile', 'while', 'with', 'yield', 'non-sealed'
     ])
-    if (JAVA_KEYWORDS.has(word)) {
-      return { defs: [], usages: [], isAtDefinition: false, primaryDef: null, receiverClass: null, isClass: false }
+    if (KEYWORDS.has(word)) {
+      return { defs: [], usages: [], isAtDefinition: false, primaryDef: null, receiverClass: null, importedClassPath: null, isClass: false }
     }
 
-    // 1. Check method/class declarations in code via AST/regex
-    // Recognizes annotations (@Override, @GetMapping...), generics (<T>, ResponseEntity<ProductResponse>), arrays
-    const declRegex = /(?:@[\w$]+(?:\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final|abstract|synchronized|default|native|strictfp|sealed)\s+)*(?:(class|interface|enum|record)\s+([\w$]+)|(?:<[\w$,\s?]+>\s+)?([\w$.<>?,[\] ]+?)\s+([\w$]+)\s*\(([^;{}()]*)\)\s*(?:throws\s+[^;{}]+)?(?:\{|;))/g
+    const NON_TYPE_TOKENS = new Set([
+      'await', 'break', 'case', 'catch', 'class', 'continue', 'def', 'default', 'delete', 'do',
+      'else', 'enum', 'extends', 'for', 'from', 'function', 'goto', 'if', 'implements', 'import',
+      'in', 'instanceof', 'interface', 'lambda', 'new', 'package', 'pass', 'raise', 'record',
+      'return', 'switch', 'throw', 'throws', 'try', 'typeof', 'while', 'with', 'yield'
+    ])
+
+    // 1. Check class/interface/enum/record/method/function declarations
+    const declRegex = /(?:@[\w$]+(?:\([^)]*\))?\s+)*(?:(?:export\s+(?:default\s+)?|async\s+|public|protected|private|static|final|abstract|synchronized|default|native|strictfp|sealed)\s+)*(?:(class|interface|enum|record)\s+([\w$]+)|function\s+([\w$]+)\s*\(|def\s+([\w$]+)\s*\(|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>|(?:<[\w$,\s?]+>\s+)?([\w$.<>?,[\] ]+?)\s+([\w$]+)\s*\(([^;{}()]*)\)\s*(?:throws\s+[^;{}]+)?(?:\{|;))/g
     const defs = []
     let m
     while ((m = declRegex.exec(text)) !== null) {
-      const name = m[2] || m[4]
+      const name = m[2] || m[3] || m[4] || m[5] || m[7]
       if (name === word) {
+        if (m[7]) {
+          const retTokens = (m[6] || '').trim().split(/\s+/).filter(Boolean)
+          if (retTokens.some((tok) => NON_TYPE_TOKENS.has(tok))) continue
+          const lineStartIdx = text.lastIndexOf('\n', m.index) + 1
+          const linePrefix = text.slice(lineStartIdx, m.index)
+          if (/[=(.]/.test(linePrefix)) continue
+        }
         const fullMatch = m[0]
-        const wordIdx = fullMatch.indexOf(name)
+        const wordIdx = fullMatch.lastIndexOf(name)
         const offset = m.index + (wordIdx >= 0 ? wordIdx : 0)
         defs.push({
           name,
@@ -555,10 +624,12 @@ export default function CodeEditor({
     }
 
     // 3. Check variable / field / parameter declarations
-    const varDeclRegex = /(?:(?:public|protected|private|static|final)\s+)?(?:[\w$.<>\[\]]+)\s+([\w$]+)\s*(?:=|;|,|\)|:)/g
+    const varDeclRegex = /(?:(?:public|protected|private|static|final)\s+)?([\w$.<>\[\]]+)\s+([\w$]+)\s*(?:=|;|,|\)|:)/g
     let vm
     while ((vm = varDeclRegex.exec(text)) !== null) {
-      const varName = vm[1]
+      const varType = vm[1]
+      const varName = vm[2]
+      if (NON_TYPE_TOKENS.has(varType)) continue
       if (varName === word) {
         const wordIdx = vm[0].indexOf(varName)
         const offset = vm.index + (wordIdx >= 0 ? wordIdx : 0)
@@ -623,12 +694,22 @@ export default function CodeEditor({
 
     const isClass = /^[A-Z][\w$]*$/.test(word)
 
+    // 6. Check explicit Java import path for class or receiverClass
+    let importedClassPath = null
+    const importTarget = receiverClass || (isClass ? word : null)
+    if (importTarget) {
+      const impRegex = new RegExp(`^\\s*import\\s+([\\w.]+\\.${escapeRegex(importTarget)})\\s*;`, 'm')
+      const impMatch = impRegex.exec(text)
+      if (impMatch) importedClassPath = impMatch[1].replace(/\./g, '/') + '.java'
+    }
+
     return {
       defs,
       usages,
       isAtDefinition,
       primaryDef,
       receiverClass,
+      importedClassPath,
       isClass
     }
   }, [outline])
@@ -638,13 +719,24 @@ export default function CodeEditor({
     if (!word || !editor.current) return false
     const text = value
     const len = word.length
-    const { defs, usages, isAtDefinition, primaryDef, receiverClass, isClass } = analyzeSymbol(text, word, clickOffset)
+    const { defs, usages, isAtDefinition, primaryDef, receiverClass, importedClassPath, isClass } = analyzeSymbol(text, word, clickOffset)
 
     if (isAtDefinition) {
-      // User is already at the definition -> cycle through its usages!
+      // User is at a class/method/symbol definition -> search same-file & cross-file usages!
+      if (onFindUsages) {
+        void onFindUsages(word, {
+          path,
+          value: text,
+          offset: clickOffset,
+          kind: primaryDef?.kind,
+          signature: primaryDef?.signature,
+          preferSingleJump: true
+        })
+        return true
+      }
       if (usages.length > 0) {
         const next = usages.find((u) => u.offset > clickOffset + 10) ?? usages[0]
-        pushNavHistory(next.offset, len)
+        pushNavHistory(next.offset, len, path, null, clickOffset)
         return true
       }
       return false
@@ -652,32 +744,31 @@ export default function CodeEditor({
 
     if (primaryDef) {
       // User is at a method call, variable use, or local class -> jump to its definition!
-      pushNavHistory(primaryDef.offset, len)
+      pushNavHistory(primaryDef.offset, len, path, null, clickOffset)
       return true
     }
 
     // Cross-file navigation:
-    // If it's a method call on a resolved receiver object:
-    // e.g. productHandler.createProduct(...) -> receiverClass = 'ProductHandler', method = 'createProduct'
+    // 1) Method call on a resolved receiver object: e.g. productHandler.createProduct(...)
     if (receiverClass && onNavigate) {
-      pushNavHistory(0, len, receiverClass + '.java', word)
+      pushNavHistory(0, len, importedClassPath || (receiverClass + '.java'), word, clickOffset)
       return true
     }
 
-    // If it's a class name: e.g. ProductHandler, ProductResponse
+    // 2) Class name: e.g. ProductHandler, ProductResponse
     if (isClass && onNavigate) {
-      pushNavHistory(0, len, word + '.java', word)
+      pushNavHistory(0, len, importedClassPath || (word + '.java'), word, clickOffset)
       return true
     }
 
-    // Cross-file method or symbol search:
+    // 3) Cross-file method or symbol search
     if (onNavigate) {
-      pushNavHistory(0, len, null, word)
+      pushNavHistory(0, len, null, word, clickOffset)
       return true
     }
 
     return false
-  }, [value, pushNavHistory, onNavigate, analyzeSymbol])
+  }, [value, path, pushNavHistory, onNavigate, onFindUsages, analyzeSymbol])
 
   // Find definition info and usages for Shift/hover tooltip
   const findSymbolInfo = useCallback((word, clickOffset) => {
@@ -738,12 +829,35 @@ export default function CodeEditor({
     return null
   }, [value, path, applications, workspace, analyzeSymbol])
 
+  const lastJumpRef = useRef(null)
   useEffect(() => {
-    if (jump?.path !== path || !editor.current) return
+    if (!jump || jump?.path !== path || !editor.current) return
+    if (lastJumpRef.current === jump) return
+    lastJumpRef.current = jump
+    if (jump?.unfold && (activeFolds?.size ?? activeFolds?.length)) {
+      activeFolds.forEach(toggleFold)
+    }
+    if (typeof jump.line === 'number' && jump.line >= 1) {
+      const lines = value.split('\n')
+      const lineIdx = Math.min(jump.line - 1, Math.max(0, lines.length - 1))
+      const lineStart = lines.slice(0, lineIdx).reduce((sum, r) => sum + r.length + 1, 0)
+      if (jump.symbol) {
+        const lineText = lines[lineIdx] || ''
+        const esc = jump.symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const m = new RegExp(`\\b${esc}\\b`).exec(lineText)
+        if (m) {
+          jumpToOffset(lineStart + m.index, jump.symbol.length)
+          return
+        }
+      }
+      jumpToOffset(lineStart, 0)
+      return
+    }
     if (jump.symbol) {
+      const esc = jump.symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       // Priority 1: Match declaration in the file
       const declRegex = new RegExp(
-        `(?:(?:public|protected|private|static|final|abstract|synchronized)\\s+)*(?:(?:class|interface|enum|record)\\s+|[\\w$.<>\\[\\]]+\\s+)${jump.symbol}\\b`
+        `(?:(?:export\\s+(?:default\\s+)?|async\\s+|public|protected|private|static|final|abstract|synchronized)\\s+)*(?:(?:class|interface|enum|record|function|def)\\s+|[\\w$.<>\\[\\]]+\\s+)${esc}\\b`
       )
       const declMatch = declRegex.exec(value)
       if (declMatch) {
@@ -751,14 +865,15 @@ export default function CodeEditor({
         jumpToOffset(symIdx, jump.symbol.length)
         return
       }
-      const idx = value.indexOf(jump.symbol)
+      const idx = value.search(new RegExp(`\\b${esc}\\b`))
       if (idx >= 0) {
         jumpToOffset(idx, jump.symbol.length)
         return
       }
     }
     if (typeof jump.offset === 'number') {
-      jumpToOffset(jump.offset)
+      const selLen = typeof jump.selEnd === 'number' && jump.selEnd > jump.offset ? jump.selEnd - jump.offset : 0
+      jumpToOffset(jump.offset, selLen)
     }
   }, [jump, path, value, jumpToOffset])
 
@@ -880,11 +995,30 @@ export default function CodeEditor({
   const updateImportLine = (field, afterEdit = false) => {
     const index = field.value.slice(0, field.selectionStart).split('\n').length - 1
     const line = afterEdit ? index + 1 : visibleLines[index]?.realLine
-    if (line) setActiveCaretLine(line)
-    if (!isJava) return
+    const lineNum = line || index + 1
     const column = field.selectionStart - field.value.lastIndexOf('\n', field.selectionStart - 1) - 1
+    if (line) setActiveCaretLine(line)
+    if (onCaretChange) {
+      const sym = getWordAtOffset(field.value, field.selectionStart)
+      onCaretChange({
+        path,
+        line: lineNum,
+        column: column + 1,
+        selectionLength: Math.abs((field.selectionEnd || 0) - (field.selectionStart || 0)),
+        offset: field.selectionStart,
+        word: sym?.word || ''
+      })
+    }
+    setQuickDocData(null)
+    if (!isJava) return
     setImportLine({ path, line, column })
     setBraceCaret(!afterEdit && visibleLines[index]?.isFolded ? null : { path, line, column })
+    if (skipCompletionReset.current) {
+      skipCompletionReset.current = false
+    } else {
+      setCompletionDismissed(false)
+      if (!afterEdit) setCompletionExplicit(false)
+    }
   }
 
   const currentImport = useMemo(() => {
@@ -924,37 +1058,104 @@ export default function CodeEditor({
     return change && { ...change, offset: target.start, label: 'Change to ' + suggestion.name + '()', preview: target.text + ' → ' + suggestion.name }
   }, [isJava, importLine, path, result, rawLines, value])
   const sourceAction = snippet || classFix || methodFix
-  const inlineAction = sourceAction || currentImport
+  const completionResult = useMemo(() => {
+    if (!autocomplete || !isJava || completionDismissed || sourceAction || importLine?.path !== path) return null
+    return getJavaCompletions(path, value, importLine.line, importLine.column, {
+      explicit: completionExplicit,
+      projectClasses
+    })
+  }, [autocomplete, isJava, completionDismissed, completionExplicit, sourceAction, importLine, path, value, projectClasses])
 
-  const positionInlineAction = useCallback(() => {
-    if (!inlineAction || !frame.current || !highlight.current) {
-      setImportAnchor(null)
-      return
+  const paramInfo = useMemo(() => {
+    if (!paramInfoOpen || !isJava || importLine?.path !== path) return null
+    return getJavaParameterInfo(path, value, importLine.line, importLine.column, { projectClasses })
+  }, [paramInfoOpen, isJava, importLine, path, value, projectClasses])
+
+  useEffect(() => {
+    if (paramInfoOpen && !paramInfo) {
+      setParamInfoOpen(false)
+      setParamInfoAnchor(null)
     }
-    const row = highlight.current.querySelector(`[data-source-line="${importLine.line}"]`)
-    const walker = row && document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
-    let remaining = inlineAction.offset
+  }, [paramInfoOpen, paramInfo])
+  useEffect(() => {
+    setCompletionIndex(0)
+  }, [completionResult])
+  useEffect(() => {
+    const el = completionPopupRef.current?.querySelector('.java-completion-item.active')
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [completionIndex, completionResult])
+  const inlineAction = sourceAction || completionResult || currentImport
+
+  const measureCharAnchor = useCallback((targetLine, targetOffsetInLine, { preferAbove = false, forceFlipHeight = 0 } = {}) => {
+    if (!frame.current || !highlight.current || !targetLine) return null
+    const row = highlight.current.querySelector(`[data-source-line="${targetLine}"]`)
+    if (!row) return null
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+    let remaining = Math.max(0, targetOffsetInLine || 0)
     let node
-    while (walker && (node = walker.nextNode()) && remaining >= node.length) remaining -= node.length
-    if (!node) {
-      setImportAnchor(null)
-      return
+    let lastNode = null
+    while ((node = walker.nextNode())) {
+      lastNode = node
+      if (remaining <= node.length) break
+      remaining -= node.length
     }
-    const range = document.createRange()
-    range.setStart(node, remaining)
-    range.setEnd(node, remaining + 1)
-    const rect = range.getBoundingClientRect()
+    let rect
+    if (node && node.length > 0) {
+      const range = document.createRange()
+      if (remaining < node.length) {
+        range.setStart(node, remaining)
+        range.setEnd(node, remaining + 1)
+        rect = range.getBoundingClientRect()
+      } else {
+        range.setStart(node, node.length - 1)
+        range.setEnd(node, node.length)
+        const endRect = range.getBoundingClientRect()
+        rect = { left: endRect.right, right: endRect.right, top: endRect.top, bottom: endRect.bottom }
+      }
+    } else if (lastNode && lastNode.length > 0) {
+      const range = document.createRange()
+      range.setStart(lastNode, lastNode.length - 1)
+      range.setEnd(lastNode, lastNode.length)
+      const endRect = range.getBoundingClientRect()
+      rect = { left: endRect.right, right: endRect.right, top: endRect.top, bottom: endRect.bottom }
+    } else {
+      rect = row.getBoundingClientRect()
+    }
     const bounds = frame.current.getBoundingClientRect()
     const viewport = highlight.current.getBoundingClientRect()
     if (rect.bottom < viewport.top || rect.top > viewport.bottom || rect.right < viewport.left || rect.left > viewport.right) {
+      return null
+    }
+    const left = Math.max(8, Math.min(rect.left - bounds.left - 8, bounds.width - 330))
+    const spaceBelow = viewport.bottom - rect.bottom
+    const spaceAbove = rect.top - viewport.top
+    const above = preferAbove
+      ? rect.top - bounds.top >= 46
+      : forceFlipHeight
+        ? (spaceBelow < forceFlipHeight && spaceAbove > spaceBelow)
+        : rect.top - bounds.top >= 46
+    const top = above ? rect.top - bounds.top - 7 : rect.bottom - bounds.top + 7
+    return { left, top, above }
+  }, [])
+
+  const positionInlineAction = useCallback(() => {
+    if (!inlineAction || !importLine) {
       setImportAnchor(null)
       return
     }
-    const left = Math.max(8, Math.min(rect.left - bounds.left - 8, bounds.width - 330))
-    const above = rect.top - bounds.top >= 46
-    const top = above ? rect.top - bounds.top - 7 : rect.bottom - bounds.top + 7
-    setImportAnchor({ left, top, above })
-  }, [inlineAction, importLine])
+    setImportAnchor(measureCharAnchor(importLine.line, inlineAction.offset, {
+      preferAbove: !completionResult,
+      forceFlipHeight: completionResult ? 220 : 0
+    }))
+  }, [inlineAction, importLine, completionResult, measureCharAnchor])
+
+  useLayoutEffect(() => {
+    if (!paramInfo || !importLine) {
+      setParamInfoAnchor(null)
+      return
+    }
+    setParamInfoAnchor(measureCharAnchor(paramInfo.line || importLine.line, paramInfo.offset ?? importLine.column, { preferAbove: true }))
+  }, [paramInfo, importLine, measureCharAnchor])
 
   useLayoutEffect(() => {
     positionInlineAction()
@@ -967,6 +1168,8 @@ export default function CodeEditor({
 
   const applySourceAction = (action) => {
     if (!action) return
+    setCompletionExplicit(false)
+    setCompletionDismissed(false)
     replaceEditorSource(action.source)
     setImportLine(null)
     requestAnimationFrame(() => jumpToOffset(action.source.slice(0, action.caret).replace(/\r\n/g, '\n').length))
@@ -1104,7 +1307,7 @@ export default function CodeEditor({
 
   const previewJavaHint = (event) => {
     lastMouseCoords.current = { x: event.clientX, y: event.clientY }
-    if (!isJava || !highlight.current || event.pointerType === 'touch' || event.buttons) return
+    if (!highlight.current || event.pointerType === 'touch' || event.buttons) return
 
     const sym = getSymbolAtCoords(event.clientX, event.clientY)
     if (!sym) {
@@ -1119,6 +1322,8 @@ export default function CodeEditor({
     } else {
       setHoveredSymbol(null)
     }
+
+    if (!isJava) return
 
     const line = sym.line
     const column = sym.column
@@ -1152,6 +1357,23 @@ export default function CodeEditor({
     : braceCaret?.column > 0 && javaBraces.pairs.has(braceOffset - 1) ? braceOffset - 1 : -1
   const matchingBrace = javaBraces.pairs.get(selectedBrace)
   const matchingLabel = /[()]/.test(value[selectedBrace] || '') ? 'parenthesis' : 'brace'
+  useEffect(() => {
+    if (!onMatchingBraceChange) return
+    if (isJava && matchingBrace) {
+      const targetOffset = value.slice(0, matchingBrace.offset).replace(/\r\n/g, '\n').length
+      onMatchingBraceChange({
+        path,
+        label: matchingLabel,
+        line: matchingBrace.line,
+        offset: targetOffset,
+        caretOffset: selectedBrace
+      })
+    } else {
+      onMatchingBraceChange(null)
+    }
+  }, [isJava, matchingBrace, matchingLabel, path, value, selectedBrace, onMatchingBraceChange])
+
+  useEffect(() => () => onMatchingBraceChange?.(null), [onMatchingBraceChange])
   const braceColumns = new Map()
   if (matchingBrace) {
     braceColumns.set(braceCaret.line, new Set([selectedBrace - braceLineStart]))
@@ -1311,6 +1533,173 @@ export default function CodeEditor({
     }
   })
 
+  const commentSyntax = useMemo(() => {
+    const base = (path.split(/[\\/]/).pop() || '').toLowerCase()
+    if (base === 'dockerfile' || base === 'makefile' || ['py', 'sh', 'bash', 'zsh', 'yml', 'yaml', 'toml', 'properties', 'env', 'ini', 'conf', 'rb', 'r'].includes(ext)) {
+      return { kind: 'line', token: '#' }
+    }
+    if (['html', 'htm', 'xml', 'svg', 'md', 'markdown', 'pom'].includes(ext)) {
+      return { kind: 'block', open: '<!--', close: '-->' }
+    }
+    if (ext === 'css') {
+      return { kind: 'block', open: '/*', close: '*/' }
+    }
+    return { kind: 'line', token: '//' }
+  }, [path, ext])
+
+  const toggleComment = (field) => editLines(field, ({ text, start, end, lineStart, lineEnd }) => {
+    const block = text.slice(lineStart, lineEnd)
+    const lines = block.split('\n')
+    const hasNonEmpty = lines.some((line) => line.trim().length > 0)
+    let nextBlock = block
+    let firstDelta = 0
+
+    if (commentSyntax.kind === 'line') {
+      const token = commentSyntax.token
+      const esc = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const prefixed = new RegExp(`^(\\s*)${esc} ?`)
+      const shouldUncomment = hasNonEmpty && lines.every((line) => !line.trim() || prefixed.test(line))
+
+      if (shouldUncomment) {
+        nextBlock = lines.map((line, index) => {
+          if (!line.trim()) return line
+          const updated = line.replace(prefixed, '$1')
+          if (index === 0) firstDelta = updated.length - line.length
+          return updated
+        }).join('\n')
+      } else {
+        const minIndent = hasNonEmpty
+          ? Math.min(...lines.filter((line) => line.trim()).map((line) => line.match(/^\s*/)[0].length))
+          : (lines[0].match(/^\s*/)?.[0].length || 0)
+        nextBlock = lines.map((line, index) => {
+          if (hasNonEmpty && !line.trim()) return line
+          const pad = line.slice(0, minIndent)
+          const rest = line.slice(minIndent)
+          const updated = `${pad}${token} ${rest}`
+          if (index === 0) firstDelta = updated.length - line.length
+          return updated
+        }).join('\n')
+      }
+    } else {
+      const { open, close } = commentSyntax
+      const escOpen = open.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const escClose = close.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const wrapped = new RegExp(`^(\\s*)${escOpen}\\s?(.*?)\\s?${escClose}(\\s*)$`)
+      const shouldUnwrap = hasNonEmpty && lines.every((line) => !line.trim() || wrapped.test(line))
+
+      if (shouldUnwrap) {
+        nextBlock = lines.map((line, index) => {
+          if (!line.trim()) return line
+          const updated = line.replace(wrapped, '$1$2$3')
+          if (index === 0) firstDelta = updated.length - line.length
+          return updated
+        }).join('\n')
+      } else {
+        nextBlock = lines.map((line, index) => {
+          if (hasNonEmpty && !line.trim()) return line
+          const indent = line.match(/^\s*/)[0]
+          const body = line.slice(indent.length).trimEnd()
+          const updated = `${indent}${open} ${body} ${close}`
+          if (index === 0) firstDelta = updated.length - line.length
+          return updated
+        }).join('\n')
+      }
+    }
+
+    replaceRange(field, lineStart, lineEnd, nextBlock)
+    if (start === end) {
+      const caret = Math.max(lineStart, start + firstDelta)
+      field.setSelectionRange(caret, caret)
+    } else {
+      field.setSelectionRange(lineStart, lineStart + nextBlock.length)
+    }
+  })
+
+  const parseJavaParams = (raw) => {
+    if (!raw || !raw.trim()) return []
+    const items = []
+    let depth = 0
+    let current = ''
+    for (const ch of raw) {
+      if (ch === '<' || ch === '(' || ch === '[') depth++
+      else if (ch === '>' || ch === ')' || ch === ']') depth = Math.max(0, depth - 1)
+      if (ch === ',' && depth === 0) {
+        items.push(current.trim())
+        current = ''
+      } else {
+        current += ch
+      }
+    }
+    if (current.trim()) items.push(current.trim())
+    return items.map((param) => {
+      const cleaned = param.replace(/@[\w$.]+(?:\([^)]*\))?\s*/g, '').replace(/\s*=\s*.*$/, '').trim()
+      const match = cleaned.match(/([A-Za-z_$][\w$]*)\s*(?:\[\s*\])*$/)
+      return match ? match[1] : null
+    }).filter(Boolean)
+  }
+
+  const insertJavaComment = (field) => {
+    if (!isJava) return false
+    const text = field.value
+    const start = field.selectionStart
+    const end = field.selectionEnd
+
+    // 1. Inline / multi-line selection: toggle Java /* ... */ block comment
+    if (start !== end) {
+      const selected = text.slice(start, end)
+      const trimmed = selected.trim()
+      if (trimmed.startsWith('/*') && trimmed.endsWith('*/')) {
+        const inner = trimmed.slice(2, -2).replace(/^\s|\s$/g, '')
+        replaceRange(field, start, end, inner)
+        field.setSelectionRange(start, start + inner.length)
+      } else {
+        const wrapped = `/* ${selected} */`
+        replaceRange(field, start, end, wrapped)
+        field.setSelectionRange(start, start + wrapped.length)
+      }
+      return true
+    }
+
+    // 2. Declaration line: generate /** ... */ Javadoc stub when not already documented
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1
+    let lineEnd = text.indexOf('\n', start)
+    if (lineEnd < 0) lineEnd = text.length
+    const line = text.slice(lineStart, lineEnd)
+    const indent = line.match(/^\s*/)?.[0] || ''
+    const trimmedLine = line.trim()
+
+    const prevText = text.slice(0, lineStart).trimEnd()
+    const hasJavadocAbove = prevText.endsWith('*/')
+
+    if (!hasJavadocAbove && trimmedLine && !trimmedLine.startsWith('//') && !trimmedLine.startsWith('/*') && !trimmedLine.startsWith('*')) {
+      const typeMatch = trimmedLine.match(/^(?:(?:public|protected|private|abstract|static|final|sealed|non-sealed)\s+)*(class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/)
+      const methodMatch = !typeMatch && trimmedLine.match(/^(?:(?:public|protected|private|static|final|abstract|synchronized|default|native|strictfp)\s+)*(?:<[^>{}]+>\s+)?(?:([\w$.<>?,\[\] ]+?)\s+)?([A-Za-z_$][\w$]*)\s*\(([^;{}()]*)\)\s*(?:throws\s+[^;{}]+)?(?:\{|;|$)/)
+      const fieldMatch = !typeMatch && !methodMatch && trimmedLine.match(/^(?:(?:public|protected|private|static|final|transient|volatile)\s+)+[\w$.<>?,\[\] ]+\s+[A-Za-z_$][\w$]*\s*(?:=[^;]+)?;$/)
+
+      const isValidMethod = methodMatch && !/^(?:if|for|while|switch|catch|return|throw|new|else|super|this)\b/.test(methodMatch[2])
+
+      if (typeMatch || isValidMethod || fieldMatch) {
+        const docLines = [`${indent}/**`, `${indent} * `]
+        if (isValidMethod) {
+          const returnType = (methodMatch[1] || '').trim()
+          const params = parseJavaParams(methodMatch[3])
+          for (const p of params) docLines.push(`${indent} * @param ${p} `)
+          if (returnType && returnType !== 'void') docLines.push(`${indent} * @return `)
+        }
+        docLines.push(`${indent} */`)
+        const insertText = docLines.join('\n') + '\n'
+        replaceRange(field, lineStart, lineStart, insertText)
+        const caret = lineStart + docLines[0].length + 1 + docLines[1].length
+        field.setSelectionRange(caret, caret)
+        return true
+      }
+    }
+
+    // 3. Fallback on any other Java line: toggle // comment
+    toggleComment(field)
+    return true
+  }
+
   // Runs a keymap editor action. Returns true when the key was handled.
   const runEditorAction = (action, event) => {
     const field = event.currentTarget
@@ -1319,6 +1708,8 @@ export default function CodeEditor({
       case 'deleteLine': deleteLine(field); return true
       case 'moveLineUp': moveLine(field, -1); return true
       case 'moveLineDown': moveLine(field, 1); return true
+      case 'toggleComment': toggleComment(field); return true
+      case 'javaComment': return insertJavaComment(field)
       case 'formatCode':
         if (!isFormattable) return false
         void formatDocument()
@@ -1330,7 +1721,21 @@ export default function CodeEditor({
         return true
       case 'gotoDeclaration': {
         const wordInfo = getWordAtOffset(field.value, field.selectionStart)
-        if (wordInfo) jumpToDefinitionOrUsage(wordInfo.word, wordInfo.start)
+        if (wordInfo) return jumpToDefinitionOrUsage(wordInfo.word, wordInfo.start)
+        return false
+      }
+      case 'findUsages': {
+        const wordInfo = getWordAtOffset(field.value, field.selectionStart)
+        if (!wordInfo || !onFindUsages) return false
+        const { primaryDef } = analyzeSymbol(field.value, wordInfo.word, wordInfo.start)
+        void onFindUsages(wordInfo.word, {
+          path,
+          value: field.value,
+          offset: wordInfo.start,
+          kind: primaryDef?.kind,
+          signature: primaryDef?.signature,
+          preferSingleJump: false
+        })
         return true
       }
       case 'quickFix':
@@ -1354,17 +1759,309 @@ export default function CodeEditor({
     onChange(source)
   }
 
+  const getCaretLineAndCol = useCallback((field) => {
+    const pos = field?.selectionStart ?? 0
+    const src = field?.value ?? value
+    const before = src.slice(0, pos)
+    const lineIdx = before.split('\n').length - 1
+    const line = visibleLines[lineIdx]?.realLine || lineIdx + 1
+    const column = pos - before.lastIndexOf('\n') - 1
+    return { pos, line, column }
+  }, [value, visibleLines])
+
+  const openGenerateDialog = useCallback(() => {
+    if (!isJava) {
+      setFormatStatus({ message: 'Code generation is available for Java files.' })
+      return
+    }
+    const field = editor.current
+    const caretLine = field ? getCaretLineAndCol(field).line : activeCaretLine
+    const classInfo = inspectEnclosingJavaClass(value, caretLine)
+    if (!classInfo) {
+      setFormatStatus({ message: 'Place caret inside a Java class to generate code.' })
+      return
+    }
+    setGenerateModal({
+      step: 'menu',
+      classInfo,
+      insertLine: caretLine,
+      selectedFields: classInfo.fields.map((f) => f.name),
+      overridables: listOverridableMethods(classInfo, projectClasses),
+      selectedMethods: []
+    })
+  }, [isJava, value, activeCaretLine, projectClasses, getCaretLineAndCol])
+
+  const applyRefactorResult = useCallback((res, label) => {
+    if (!res || typeof res.source !== 'string') return false
+    replaceEditorSource(res.source)
+    if (typeof res.caret === 'number') {
+      requestAnimationFrame(() => jumpToOffset(res.caret))
+    }
+    if (label) setFormatStatus({ message: label })
+    return true
+  }, [jumpToOffset])
+
+  const formatOverrideKey = (meth) => {
+    const p = Array.isArray(meth.params) ? meth.params.join(', ') : (meth.params || '')
+    return `${meth.name}(${p.replace(/\s+/g, ' ').trim()})`
+  }
+
+  const triggerGenerateChoice = useCallback((kind) => {
+    if (!generateModal?.classInfo) return
+    const { classInfo, insertLine } = generateModal
+    if (kind === 'toString') {
+      const res = generateToString(value, classInfo, classInfo.fields.map((f) => f.name), insertLine)
+      setGenerateModal(null)
+      applyRefactorResult(res, 'Generated toString()')
+      return
+    }
+    if (kind === 'equalsHashCode') {
+      const res = generateEqualsHashCode(value, classInfo, classInfo.fields.map((f) => f.name), insertLine)
+      setGenerateModal(null)
+      applyRefactorResult(res, 'Generated equals() and hashCode()')
+      return
+    }
+    if (kind === 'override') {
+      setGenerateModal((prev) => ({
+        ...prev,
+        step: 'override',
+        actionType: kind,
+        selectedMethods: prev.overridables.slice(0, 1).map(formatOverrideKey)
+      }))
+      return
+    }
+    if (classInfo.fields.length === 0 && kind === 'constructor') {
+      const res = generateConstructor(value, classInfo, [], insertLine)
+      setGenerateModal(null)
+      applyRefactorResult(res, 'Generated constructor')
+      return
+    }
+    if (classInfo.fields.length === 0) {
+      setFormatStatus({ message: `No fields found in ${classInfo.name}.` })
+      setGenerateModal(null)
+      return
+    }
+    setGenerateModal((prev) => ({
+      ...prev,
+      step: 'fields',
+      actionType: kind,
+      selectedFields: classInfo.fields.map((f) => f.name)
+    }))
+  }, [generateModal, value, applyRefactorResult])
+
+  const confirmGenerateSelection = useCallback(() => {
+    if (!generateModal?.classInfo) return
+    const { classInfo, actionType, selectedFields, overridables, selectedMethods, insertLine } = generateModal
+    let res = null
+    let label = ''
+    if (actionType === 'constructor') {
+      res = generateConstructor(value, classInfo, selectedFields, insertLine)
+      label = 'Generated constructor'
+    } else if (actionType === 'getter' || actionType === 'setter' || actionType === 'both') {
+      res = generateGettersSetters(value, classInfo, selectedFields, actionType, insertLine)
+      label = actionType === 'getter' ? 'Generated getters' : actionType === 'setter' ? 'Generated setters' : 'Generated getters & setters'
+    } else if (actionType === 'override') {
+      const chosen = overridables.filter((m) => selectedMethods.includes(formatOverrideKey(m)))
+      res = generateOverrideMethods(value, classInfo, chosen, insertLine)
+      label = `Generated ${chosen.length} override method${chosen.length === 1 ? '' : 's'}`
+    }
+    setGenerateModal(null)
+    if (res) applyRefactorResult(res, label)
+  }, [generateModal, value, applyRefactorResult])
+
+  const runPromptInput = useCallback((title, defaultValue, onResult) => {
+    if (window.electronAPI?.prompt) {
+      void window.electronAPI.prompt({ title, message: title, defaultValue }).then((res) => {
+        if (res !== null && res !== undefined) onResult(res)
+      })
+      return
+    }
+    const res = window.prompt(title, defaultValue)
+    if (res !== null && res !== undefined) onResult(res)
+  }, [])
+
+  const runEditorCommand = useCallback((type) => {
+    const field = editor.current
+    if (type === 'formatCode') {
+      if (isFormattable) void formatDocument()
+      return true
+    }
+    if (type === 'optimizeImports') {
+      if (!isJava) return false
+      const next = optimizeJavaImports(value)
+      if (next !== value) {
+        replaceEditorSource(next)
+        setFormatStatus({ message: 'Imports optimized' })
+      } else {
+        setFormatStatus({ message: 'Imports already clean' })
+      }
+      return true
+    }
+    if (type === 'generate') {
+      openGenerateDialog()
+      return true
+    }
+    if (type === 'paramInfo') {
+      if (!isJava || !field) return false
+      const { line, column } = getCaretLineAndCol(field)
+      setImportLine({ path, line, column })
+      const info = getJavaParameterInfo(path, value, line, column, { projectClasses })
+      if (info) {
+        setParamInfoOpen(true)
+      } else {
+        setFormatStatus({ message: 'No parameter info at caret' })
+      }
+      return true
+    }
+    if (type === 'quickDoc') {
+      if (!isJava || !field) return false
+      const { line, column } = getCaretLineAndCol(field)
+      const doc = getJavaQuickDoc(path, value, line, column, { projectClasses })
+      if (doc) {
+        setQuickDocData(doc)
+        setQuickDocAnchor(measureCharAnchor(line, doc.offset ?? column, { forceFlipHeight: 160 }))
+      } else {
+        setFormatStatus({ message: 'No documentation found at caret' })
+      }
+      return true
+    }
+    if (type === 'extractVariable' || type === 'extractConstant' || type === 'extractMethod') {
+      if (!isJava || !field) return false
+      const start = field.selectionStart ?? 0
+      const end = field.selectionEnd ?? start
+      if (start === end) {
+        setFormatStatus({ message: 'Select an expression or statements first.' })
+        return true
+      }
+      const promptLabel = type === 'extractVariable'
+        ? 'Extract Variable name:'
+        : type === 'extractConstant'
+          ? 'Extract Constant name:'
+          : 'Extract Method name:'
+      const defName = type === 'extractVariable' ? 'extracted' : type === 'extractConstant' ? 'EXTRACTED_CONST' : 'extractedMethod'
+      runPromptInput(promptLabel, defName, (chosen) => {
+        if (!chosen || !chosen.trim()) return
+        const res = type === 'extractVariable'
+          ? extractVariable(value, start, end, chosen.trim())
+          : type === 'extractConstant'
+            ? extractConstant(value, start, end, chosen.trim())
+            : extractMethod(value, start, end, chosen.trim())
+        if (!res) {
+          setFormatStatus({ message: 'Could not extract selection.' })
+          return
+        }
+        applyRefactorResult(res, `${type === 'extractVariable' ? 'Extracted variable' : type === 'extractConstant' ? 'Extracted constant' : 'Extracted method'} '${chosen.trim()}'`)
+      })
+      return true
+    }
+    if (type === 'renameSymbol') {
+      if (!field) return false
+      const wordInfo = getWordAtOffset(field.value, field.selectionStart)
+      if (!wordInfo?.word) {
+        setFormatStatus({ message: 'Place caret on a symbol to rename.' })
+        return true
+      }
+      if (onRenameSymbol) {
+        onRenameSymbol(wordInfo.word, { path, offset: wordInfo.start, value: field.value })
+        return true
+      }
+      runPromptInput(`Rename symbol '${wordInfo.word}' to:`, wordInfo.word, (nextName) => {
+        if (!nextName || !nextName.trim() || nextName.trim() === wordInfo.word) return
+        const clean = nextName.trim()
+        const escaped = wordInfo.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const nextSource = value.replace(new RegExp(`\\b${escaped}\\b`, 'g'), clean)
+        if (nextSource !== value) {
+          replaceEditorSource(nextSource)
+          setFormatStatus({ message: `Renamed '${wordInfo.word}' to '${clean}'` })
+        }
+      })
+      return true
+    }
+    if (type === 'gotoLine') {
+      runPromptInput(`Go to line (1-${rawLines.length}):`, String(activeCaretLine), (input) => {
+        const lineNum = Number.parseInt(input || '', 10)
+        if (Number.isFinite(lineNum) && lineNum >= 1) {
+          const clamped = Math.min(rawLines.length, Math.max(1, lineNum))
+          const offset = rawLines.slice(0, clamped - 1).reduce((s, r) => s + r.length + 1, 0)
+          jumpToOffset(offset)
+        }
+      })
+      return true
+    }
+    return false
+  }, [isFormattable, isJava, value, path, projectClasses, openGenerateDialog, getCaretLineAndCol, measureCharAnchor, applyRefactorResult, runPromptInput, getWordAtOffset, onRenameSymbol, rawLines, activeCaretLine, jumpToOffset])
+
+  useEffect(() => {
+    if (!editorCommandRequest?.at || editorCommandRequest.at === lastCommandRef.current) return
+    if (editorCommandRequest.path && editorCommandRequest.path !== path) return
+    lastCommandRef.current = editorCommandRequest.at
+    runEditorCommand(editorCommandRequest.type)
+  }, [editorCommandRequest, path, runEditorCommand])
+
+  // Breadcrumbs (workspace -> folders -> file -> enclosing outline symbols)
+  const breadcrumbs = useMemo(() => {
+    const items = []
+    if (workspace) {
+      const rootName = workspace.split(/[/\\]/).filter(Boolean).pop() || workspace
+      items.push({ label: rootName, kind: 'project', onClick: () => onRevealFolder?.('') })
+    }
+    const parts = (path || '').split('/').filter(Boolean)
+    parts.slice(0, -1).forEach((seg, idx) => {
+      const folderPath = parts.slice(0, idx + 1).join('/')
+      items.push({ label: seg, kind: 'folder', onClick: () => onRevealFolder?.(folderPath) })
+    })
+    if (parts.length) {
+      items.push({ label: parts.at(-1), kind: 'file', onClick: () => jumpToOffset(0) })
+    }
+    const enclosing = (outline || [])
+      .filter((o) => o.startLine <= activeCaretLine && (o.endLine || o.startLine) >= activeCaretLine)
+      .sort((a, b) => a.startLine - b.startLine || (b.endLine - b.startLine) - (a.endLine - a.startLine))
+    for (const sym of enclosing.slice(0, 3)) {
+      const offset = rawLines.slice(0, sym.startLine - 1).reduce((s, r) => s + r.length + 1, 0)
+      items.push({ label: sym.name, kind: sym.kind || 'symbol', onClick: () => jumpToOffset(offset) })
+    }
+    return items
+  }, [workspace, path, outline, activeCaretLine, rawLines, onRevealFolder, jumpToOffset])
+
+  // Sticky Scroll headers computed from scrollTopPx + outline
+  const stickyHeaders = useMemo(() => {
+    if (!outline?.length || scrollTopPx <= 6) return []
+    const lineHeightPx = Math.max(16, Math.round(fontSize * 1.65))
+    const topLine = Math.floor(scrollTopPx / lineHeightPx) + 1
+    return outline
+      .filter((o) => o.canFold && o.startLine < topLine && (o.endLine || 0) >= topLine + 1)
+      .sort((a, b) => a.startLine - b.startLine)
+      .slice(0, 2)
+      .map((item) => ({
+        ...item,
+        preview: (rawLines[item.startLine - 1] || '').trim(),
+        offset: rawLines.slice(0, item.startLine - 1).reduce((s, r) => s + r.length + 1, 0)
+      }))
+  }, [outline, scrollTopPx, fontSize, rawLines])
+
   // Handle typing inside editor safely when folds are active
-  const handleEditorChange = (newText) => {
+  const handleEditorChange = (newText, meta = undefined) => {
     if (activeFolds.size) {
       activeFolds.forEach(toggleFold)
       return
     }
-    onChange(newText)
+    onChange(newText, meta)
   }
+
+  useEffect(() => {
+    if (!insertSnippetRequest?.text || !editor.current) return
+    if (insertSnippetRequest.path && insertSnippetRequest.path !== path) return
+    const field = editor.current
+    const from = field.selectionStart ?? field.value.length
+    const to = field.selectionEnd ?? from
+    const nextText = field.value.slice(0, from) + insertSnippetRequest.text + field.value.slice(to)
+    replaceRange(field, from, to, insertSnippetRequest.text)
+    if (nextText !== value) handleEditorChange(nextText, { offset: from, force: true })
+  }, [insertSnippetRequest, path])
 
   return (
     <div ref={frame} className={`code-editor-frame ${className}`}>
+      {editorHud}
       {(hoverHint || hoverDetails) && (
         <aside
           className="java-hover-hint"
@@ -1463,10 +2160,18 @@ export default function CodeEditor({
             dismissHint()
           }}>{hoverPackagePrivate.label}</button>}
           {hoverClassFix && (
-            <button type="button" className="ghost" onClick={() => {
-              applySourceAction(hoverClassFix)
-              dismissHint()
-            }}>{hoverClassFix.label}</button>
+            <>
+              <button type="button" className="ghost" onClick={() => {
+                applySourceAction(hoverClassFix)
+                dismissHint()
+              }}>{hoverClassFix.label}</button>
+              {onRenameFileToClass && hoverClassFix.previousName && (
+                <button type="button" className="ghost" onClick={() => {
+                  onRenameFileToClass(hoverClassFix.previousName)
+                  dismissHint()
+                }}>Rename file to {hoverClassFix.previousName}.java</button>
+              )}
+            </>
           )}
           {hoverHint?.fix && (
             <button type="button" className="ghost" onClick={() => {
@@ -1493,37 +2198,86 @@ export default function CodeEditor({
           )}
         </aside>
       )}
-      {isJava && matchingBrace && (
-        <div className="java-import-actions java-structure-actions">
-          <button type="button" className="ghost" onClick={() => {
-            activeFolds.forEach(toggleFold)
-            requestAnimationFrame(() => jumpToOffset(value.slice(0, matchingBrace.offset).replace(/\r\n/g, '\n').length))
-          }}>Matching {matchingLabel} on line {matchingBrace.line}</button>
-        </div>
-      )}
       {methodDiagnostic && (
         <div className="java-import-actions java-method-diagnostic" role="status" title={methodDiagnostic.message}>
           {methodDiagnostic.message}
         </div>
       )}
       {inlineAction && importAnchor && (
-        <div className={`java-import-popup${importAnchor.above ? ' above' : ''}`}
-          style={{ left: importAnchor.left, top: importAnchor.top }} role="group" aria-label={snippet ? "Expand Java snippet" : classFix ? "Fix Java class name" : methodFix ? "Fix Java method name" : "Add Java import"}>
-          <button type="button" className="ghost" onMouseDown={(event) => event.preventDefault()}
-            onClick={() => sourceAction ? applySourceAction(sourceAction) : applyImport(currentImport.qualified)}>
-            <span>{sourceAction?.label || 'Import class…'}</span>
-            <code>{sourceAction?.preview || currentImport.qualified}</code>
-            <kbd>{snippet ? 'Tab' : 'Alt+Enter'}</kbd>
-          </button>
-          {packagePrivate && (
-            <>
-              <button type="button" className="ghost" aria-expanded={showClassActions}
-                onMouseDown={(event) => event.preventDefault()} onClick={() => setShowClassActions(!showClassActions)}>More actions…</button>
-              {showClassActions && <button type="button" className="ghost" onMouseDown={(event) => event.preventDefault()}
-                onClick={() => applySourceAction(packagePrivate)}>{packagePrivate.label}</button>}
-            </>
-          )}
-        </div>
+        completionResult && !sourceAction ? (
+          <div
+            ref={completionPopupRef}
+            className={`java-import-popup java-completion-popup${importAnchor.above ? ' above' : ''}`}
+            style={{ left: importAnchor.left, top: importAnchor.top }}
+            role="listbox"
+            aria-label="Java symbol suggestions"
+          >
+            {completionResult.items.map((item, idx) => {
+              const activeIdx = Math.min(completionIndex, completionResult.items.length - 1)
+              const isActive = idx === activeIdx
+              const labelText = item.displayText || item.insertText
+              const q = completionResult.prefix || ''
+              const matchPos = q ? labelText.toLowerCase().indexOf(q.toLowerCase()) : -1
+              return (
+                <button
+                  key={`${item.kind}:${item.name}:${item.detail || ''}:${idx}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  className={`ghost java-completion-item${isActive ? ' active' : ''}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setCompletionIndex(idx)}
+                  onClick={() => applySourceAction(item)}
+                >
+                  <span className={`java-completion-badge kind-${item.kind}`}>{item.badge}</span>
+                  <span className="java-completion-name">
+                    {matchPos >= 0 ? (
+                      <>
+                        {labelText.slice(0, matchPos)}
+                        <mark>{labelText.slice(matchPos, matchPos + q.length)}</mark>
+                        {labelText.slice(matchPos + q.length)}
+                      </>
+                    ) : labelText}
+                  </span>
+                  <code className="java-completion-type">{item.type}</code>
+                </button>
+              )
+            })}
+            <div className="java-completion-hint">
+              <span><kbd>Tab</kbd> / <kbd>Enter</kbd> insert</span>
+              <span><kbd>↑</kbd><kbd>↓</kbd> select</span>
+              <span><kbd>Esc</kbd> close</span>
+            </div>
+          </div>
+        ) : (
+          <div className={`java-import-popup${importAnchor.above ? ' above' : ''}`}
+            style={{ left: importAnchor.left, top: importAnchor.top }} role="group" aria-label={snippet ? "Expand Java snippet" : classFix ? "Fix Java class name" : methodFix ? "Fix Java method name" : "Add Java import"}>
+            <button type="button" className="ghost" onMouseDown={(event) => event.preventDefault()}
+              onClick={() => sourceAction ? applySourceAction(sourceAction) : applyImport(currentImport.qualified)}>
+              <span>{sourceAction?.label || 'Import class…'}</span>
+              <code>{sourceAction?.preview || currentImport.qualified}</code>
+              <kbd>{snippet ? 'Tab' : 'Alt+Enter'}</kbd>
+            </button>
+            {packagePrivate && (
+              <>
+                <button type="button" className="ghost" aria-expanded={showClassActions}
+                  onMouseDown={(event) => event.preventDefault()} onClick={() => setShowClassActions(!showClassActions)}>More actions…</button>
+                {showClassActions && (
+                  <>
+                    {onRenameFileToClass && classFix?.previousName && (
+                      <button type="button" className="ghost" onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => { setImportLine(null); onRenameFileToClass(classFix.previousName) }}>
+                        Rename file to {classFix.previousName}.java
+                      </button>
+                    )}
+                    <button type="button" className="ghost" onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => applySourceAction(packagePrivate)}>{packagePrivate.label}</button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )
       )}
       {/* Floating In-File Search Bar (Ctrl+F) */}
       {searchOpen && (
@@ -1598,9 +2352,167 @@ export default function CodeEditor({
         </div>
       )}
 
-      <div className={`code-editor ${isJava ? 'java-editor' : ''} ${highlighted ? 'has-highlight' : ''}`} style={{ '--editor-size': `${fontSize}px` }}>
-        {/* Line Numbers Gutter: RENDERED FOR EVERY TYPE OF FILE */}
+      {quickDocData && quickDocAnchor && (
+        <aside
+          className={`java-quickdoc-popup${quickDocAnchor.above ? ' above' : ''}`}
+          style={{ left: quickDocAnchor.left, top: quickDocAnchor.top }}
+          role="dialog"
+          aria-label="Quick Documentation"
+        >
+          <header className="java-quickdoc-head">
+            <strong>{quickDocData.title}</strong>
+            {quickDocData.location && <span>{quickDocData.location}</span>}
+            <button type="button" className="ghost tiny" onClick={() => setQuickDocData(null)} aria-label="Close documentation">×</button>
+          </header>
+          <pre className="java-quickdoc-sig">{quickDocData.signature}</pre>
+          {quickDocData.javadoc && <p className="java-quickdoc-body">{quickDocData.javadoc}</p>}
+        </aside>
+      )}
+      {paramInfo && paramInfoAnchor && (
+        <aside
+          className={`java-param-popup${paramInfoAnchor.above ? ' above' : ''}`}
+          style={{ left: paramInfoAnchor.left, top: paramInfoAnchor.top }}
+          role="status"
+          aria-label="Parameter Info"
+        >
+          {paramInfo.signatures.slice(0, 4).map((sig, sIdx) => (
+            <div key={sIdx} className="java-param-sig">
+              <span className="java-param-ret">{sig.returnType ? `${sig.returnType} ` : ''}</span>
+              <span className="java-param-fn">{paramInfo.methodName}(</span>
+              {sig.params.length === 0 ? (
+                <span className="java-param-empty">&lt;no parameters&gt;</span>
+              ) : (
+                sig.params.map((p, pIdx) => (
+                  <React.Fragment key={pIdx}>
+                    {pIdx > 0 && ', '}
+                    <span className={pIdx === paramInfo.activeIndex ? 'java-param-active' : ''}>{p}</span>
+                  </React.Fragment>
+                ))
+              )}
+              <span className="java-param-fn">)</span>
+            </div>
+          ))}
+        </aside>
+      )}
+      {generateModal && (
+        <div className="java-generate-backdrop" onClick={() => setGenerateModal(null)}>
+          <div className="java-generate-dialog" role="dialog" aria-label="Generate Java Code" onClick={(e) => e.stopPropagation()}>
+            <header className="java-generate-head">
+              <strong>
+                {generateModal.step === 'menu'
+                  ? `Generate in ${generateModal.classInfo.name}`
+                  : generateModal.step === 'override'
+                    ? 'Override / Implement Methods'
+                    : `Select Fields (${generateModal.actionType})`}
+              </strong>
+              <button type="button" className="ghost tiny" onClick={() => setGenerateModal(null)}>×</button>
+            </header>
+            {generateModal.step === 'menu' ? (
+              <div className="java-generate-menu">
+                {[
+                  ['constructor', 'Constructor', 'Generate constructor with fields'],
+                  ['getter', 'Getter', 'Generate getter methods'],
+                  ['setter', 'Setter', 'Generate setter methods'],
+                  ['both', 'Getter and Setter', 'Generate both getters and setters'],
+                  ['toString', 'toString()', 'Generate IntelliJ toString()'],
+                  ['equalsHashCode', 'equals() and hashCode()', 'Generate Objects.equals / hash'],
+                  ['override', 'Override / Implement Methods…', `${generateModal.overridables.length} available`]
+                ].map(([id, label, hint]) => (
+                  <button key={id} type="button" className="java-generate-option" onClick={() => triggerGenerateChoice(id)}>
+                    <span>{label}</span>
+                    <small>{hint}</small>
+                  </button>
+                ))}
+              </div>
+            ) : generateModal.step === 'fields' ? (
+              <div className="java-generate-checklist">
+                {generateModal.classInfo.fields.map((f) => {
+                  const checked = generateModal.selectedFields.includes(f.name)
+                  return (
+                    <label key={f.name} className="java-generate-check-item">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setGenerateModal((prev) => ({
+                          ...prev,
+                          selectedFields: checked
+                            ? prev.selectedFields.filter((x) => x !== f.name)
+                            : [...prev.selectedFields, f.name]
+                        }))}
+                      />
+                      <code>{f.name}: {f.type}</code>
+                    </label>
+                  )
+                })}
+                <div className="java-generate-actions">
+                  <button type="button" className="ghost tiny" onClick={() => setGenerateModal((p) => ({ ...p, step: 'menu' }))}>Back</button>
+                  <button type="button" className="primary tiny" onClick={confirmGenerateSelection}>Generate</button>
+                </div>
+              </div>
+            ) : (
+              <div className="java-generate-checklist">
+                {generateModal.overridables.map((m) => {
+                  const paramsText = Array.isArray(m.params) ? m.params.join(', ') : (m.params || '')
+                  const sig = formatOverrideKey(m)
+                  const checked = generateModal.selectedMethods.includes(sig)
+                  return (
+                    <label key={`${m.sourceClass}:${sig}`} className="java-generate-check-item">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setGenerateModal((prev) => ({
+                          ...prev,
+                          selectedMethods: checked
+                            ? prev.selectedMethods.filter((x) => x !== sig)
+                            : [...prev.selectedMethods, sig]
+                        }))}
+                      />
+                      <code>{m.returnType} {m.name}({paramsText})</code>
+                      <small>{m.sourceClass}</small>
+                    </label>
+                  )
+                })}
+                <div className="java-generate-actions">
+                  <button type="button" className="ghost tiny" onClick={() => setGenerateModal((p) => ({ ...p, step: 'menu' }))}>Back</button>
+                  <button type="button" className="primary tiny" disabled={!generateModal.selectedMethods.length} onClick={confirmGenerateSelection}>Generate</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {breadcrumbs.length > 0 && (
+        <nav className="editor-breadcrumbs" aria-label="Code Breadcrumbs">
+          {breadcrumbs.map((crumb, idx) => (
+            <React.Fragment key={`${crumb.kind}:${crumb.label}:${idx}`}>
+              {idx > 0 && <span className="breadcrumb-sep" aria-hidden="true">›</span>}
+              <button type="button" className={`breadcrumb-item is-${crumb.kind}`} onClick={crumb.onClick} title={`Jump to ${crumb.label}`}>
+                {crumb.label}
+              </button>
+            </React.Fragment>
+          ))}
+        </nav>
+      )}
+      <div className={`code-editor ${isJava ? 'java-editor' : ''} ${highlighted ? 'has-highlight' : ''}`} style={{ '--editor-size': `${fontSize}px`, '--editor-tab-size': tabSize }}>
+        {stickyHeaders.length > 0 && (
+          <div className="editor-sticky-scroll" aria-label="Sticky scope headers">
+            {stickyHeaders.map((item) => (
+              <button
+                key={`${item.startLine}:${item.name}`}
+                type="button"
+                className="sticky-scroll-row"
+                onClick={() => jumpToOffset(item.offset)}
+                title={`Jump to line ${item.startLine}`}
+              >
+                <span className="sticky-line-num">{item.startLine}</span>
+                <code>{item.preview}</code>
+              </button>
+            ))}
+          </div>
+        )}
+        {/* Line Numbers Gutter: rendered when Show Line Numbers is enabled */}
         {/* Strictly uncopyable: user-select: none & pointer-events: none */}
+        {showLineNumbers && (
         <div className="code-gutter" ref={gutter} aria-label="Line numbers">
           {visibleLines.map((lineData) => {
             const { realLine, isFoldHeader, isFolded, foldInfo } = lineData
@@ -1658,6 +2570,7 @@ export default function CodeEditor({
             )
           })}
         </div>
+        )}
 
         {runMenu && (
           <div
@@ -1714,19 +2627,6 @@ export default function CodeEditor({
             onMouseDown={(event) => {
               if (event.shiftKey || event.ctrlKey || event.metaKey) {
                 event.preventDefault()
-                let sym = getSymbolAtCoords(event.clientX, event.clientY)
-                if (!sym && hoveredSymbol) {
-                  sym = { word: hoveredSymbol, offset: 0 }
-                }
-                if (!sym && editor.current) {
-                  const caretInfo = getWordAtOffset(value, editor.current.selectionStart)
-                  if (caretInfo) {
-                    sym = { word: caretInfo.word, offset: caretInfo.start }
-                  }
-                }
-                if (sym) {
-                  jumpToDefinitionOrUsage(sym.word, sym.offset)
-                }
               }
             }}
             onClick={(event) => {
@@ -1757,21 +2657,133 @@ export default function CodeEditor({
             }}
             onFocus={(event) => updateImportLine(event.currentTarget)}
             onSelect={(event) => updateImportLine(event.currentTarget)}
+            onCopy={(event) => {
+              const field = event.currentTarget
+              const sel = field.value.slice(field.selectionStart, field.selectionEnd)
+              if (sel) onCopySnippet?.(sel)
+            }}
+            onCut={(event) => {
+              const field = event.currentTarget
+              const sel = field.value.slice(field.selectionStart, field.selectionEnd)
+              if (sel) onCopySnippet?.(sel)
+            }}
             onChange={(event) => {
               updateImportLine(event.currentTarget, true)
-              handleEditorChange(event.target.value)
+              handleEditorChange(event.target.value, { offset: event.currentTarget.selectionStart })
             }}
             onKeyDown={(event) => {
+              if (onUndo || onRedo) {
+                const matchedUndoRedo = actionForEvent(event, bindings, 'global')
+                if (matchedUndoRedo === 'undo' && onUndo) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  onUndo()
+                  return
+                }
+                if (matchedUndoRedo === 'redo' && onRedo) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  onRedo()
+                  return
+                }
+              }
               if (handleBracketAutoClose(event)) return
 
-              // Keyboard shortcuts from the keymap (Settings → Keymap)
-              const editorAction = actionForEvent(event, bindings, 'editor')
-              if (editorAction && runEditorAction(editorAction, event)) {
+              if (event.altKey && event.code === 'Space' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
                 event.preventDefault()
-                event.stopPropagation()
+                const field = event.currentTarget
+                const wordInfo = getWordAtOffset(field.value, field.selectionStart)
+                onPeekSymbol?.(wordInfo?.word || '', { path, offset: field.selectionStart, value: field.value })
                 return
               }
 
+              // Double-tap Alt shortcut (default: Toggle line comment, configurable in Settings → Keymap)
+              if (doubleAltRef.current(event)) {
+                const altActions = KEYMAP_ACTIONS
+                  .filter(({ id, scope }) => scope === 'editor' && bindings[id]?.includes(DOUBLE_ALT))
+                  .map(({ id }) => id)
+                for (const editorAction of altActions) {
+                  if (runEditorAction(editorAction, event)) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    return
+                  }
+                }
+              }
+
+              // Keyboard shortcuts from the keymap (Settings → Keymap)
+              const editorActions = actionsForEvent(event, bindings, 'editor')
+              for (const editorAction of editorActions) {
+                if (runEditorAction(editorAction, event)) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  return
+                }
+              }
+
+              if (event.key === 'Escape' && (generateModal || quickDocData || paramInfoOpen)) {
+                event.preventDefault()
+                if (generateModal) setGenerateModal(null)
+                else if (quickDocData) setQuickDocData(null)
+                else setParamInfoOpen(false)
+                return
+              }
+              if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'Insert') {
+                event.preventDefault()
+                runEditorCommand('generate')
+                return
+              }
+              if (event.ctrlKey && event.altKey && !event.metaKey && !event.shiftKey) {
+                const lower = event.key.toLowerCase()
+                if (lower === 'o') { event.preventDefault(); runEditorCommand('optimizeImports'); return }
+                if (lower === 'v') { event.preventDefault(); runEditorCommand('extractVariable'); return }
+                if (lower === 'c') { event.preventDefault(); runEditorCommand('extractConstant'); return }
+                if (lower === 'm') { event.preventDefault(); runEditorCommand('extractMethod'); return }
+              }
+              if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+                const lower = event.key.toLowerCase()
+                if (lower === 'p') { event.preventDefault(); runEditorCommand('paramInfo'); return }
+                if (lower === 'q') { event.preventDefault(); runEditorCommand('quickDoc'); return }
+                if (lower === 'g') { event.preventDefault(); runEditorCommand('gotoLine'); return }
+              }
+              if (event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && event.key === 'F6') {
+                event.preventDefault()
+                runEditorCommand('renameSymbol')
+                return
+              }
+              if (autocomplete && isJava && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.code === 'Space') {
+                event.preventDefault()
+                skipCompletionReset.current = true
+                setCompletionDismissed(false)
+                setCompletionExplicit(true)
+                updateImportLine(event.currentTarget)
+                return
+              }
+              if (completionResult?.items?.length && !sourceAction) {
+                const count = completionResult.items.length
+                if (event.key === 'ArrowDown' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                  event.preventDefault()
+                  setCompletionIndex((prev) => (prev + 1) % count)
+                  return
+                }
+                if (event.key === 'ArrowUp' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                  event.preventDefault()
+                  setCompletionIndex((prev) => (prev - 1 + count) % count)
+                  return
+                }
+                if ((event.key === 'Tab' || event.key === 'Enter') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                  event.preventDefault()
+                  const picked = completionResult.items[Math.min(completionIndex, count - 1)]
+                  applySourceAction(picked)
+                  return
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  setCompletionDismissed(true)
+                  setCompletionExplicit(false)
+                  return
+                }
+              }
               if (event.key === 'Shift' || event.key === 'Control' || event.key === 'Meta') {
                 setIsShiftDown(true)
                 setIsModifierDown(true)
@@ -1829,10 +2841,24 @@ export default function CodeEditor({
           </div>
         )}
 
-        {/* Top-right corner: format + compile icon buttons, then the validation status badge */}
-        {(isValidatable || isFormattable) && (
+        {/* Top-right corner: line numbers toggle, format + compile icon buttons, then the validation status badge */}
+        {(isValidatable || isFormattable || onToggleLineNumbers) && (
         <div className="editor-corner-actions" role="toolbar" aria-label="Editor actions">
           {formatStatus?.message && <span className="editor-corner-note" role="status">{formatStatus.message}</span>}
+          {onToggleLineNumbers && (
+            <button
+              type="button"
+              className={`editor-corner-btn${showLineNumbers ? ' is-active' : ''}`}
+              onClick={onToggleLineNumbers}
+              aria-pressed={showLineNumbers}
+              title={showLineNumbers ? 'Hide line numbers' : 'Show line numbers'}
+              aria-label={showLineNumbers ? 'Hide line numbers' : 'Show line numbers'}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M3 4.5h1.5v7M3 11.5h3M9 5h4.5M9 8h4.5M9 11h4.5" opacity={showLineNumbers ? '1' : '0.45'} />
+              </svg>
+            </button>
+          )}
           {isFormattable && (
             <button
               type="button"

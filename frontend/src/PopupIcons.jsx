@@ -5,9 +5,9 @@ const icons = {
   project: 'M12 3 3 7.5 12 12l9-4.5z M3 12l9 4.5 9-4.5 M3 16.5 12 21l9-4.5',
   maven: 'M4 7l8-4 8 4-8 4z M4 12l8 4 8-4 M4 17l8 4 8-4',
   java: 'M6 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M17 11h1.5a2.5 2.5 0 0 1 0 5H17 M9 3c0 1.5 1.5 1.5 1.5 3S9 7.5 9 9 M13 3c0 1.5 1.5 1.5 1.5 3S13 7.5 13 9',
-  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  folderPlus: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M12 10v6 M9 13h6',
-  folderOpen: 'M3 7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1 M3 7v10a2 2 0 0 0 2 2h12l3-8H7l-4 8',
+  folder: 'M3.5 7.5a2 2 0 0 1 2-2h3.8l1.7 2h7.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9z',
+  folderPlus: 'M3.5 7.5a2 2 0 0 1 2-2h3.8l1.7 2h7.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9z M12 10.5v5 M9.5 13h5',
+  folderOpen: 'M3.5 7.5a2 2 0 0 1 2-2h3.8l1.7 2h6.5a2 2 0 0 1 2 2v1 M3.5 7.5v9a2 2 0 0 0 2 2h12l3-8H7.5l-4 8',
   file: 'M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M14 3v5h5',
   tag: 'M3 12V4h8l10 10-8 8z M7.5 8.5h.01',
   close: 'M6 6l12 12 M18 6 6 18',
@@ -16,7 +16,7 @@ const icons = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   alert: 'M12 9v4 M12 17h.01 M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
   pencil: 'M4 20h4L19 9l-4-4L4 16z M14 6l4 4',
-  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  settings: 'M4 7h6 M14 7h6 M4 12h10 M18 12h2 M4 17h3 M11 17h9',
   palette: 'M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.8-9-7.8z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01 M17 11h.01',
   brain: 'M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 0V5a1 1 0 0 0-3-1z M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 0V5a1 1 0 0 1 3-1z',
   code: 'M8 8l-4 4 4 4 M16 8l4 4-4 4 M13.5 5l-3 14',
@@ -131,12 +131,82 @@ export function menuIconFor(label = '') {
 }
 
 
-export default function PopIcon({ name, size = 18, className = '', strokeWidth = 1.8 }) {
+const DUOTONE_ICONS = {
+  sparkle: (
+    <>
+      <path d="M12 3c.7 4.2 2.8 6.3 7 7-4.2.7-6.3 2.8-7 7-.7-4.2-2.8-6.3-7-7 4.2-.7 6.3-2.8 7-7Z" fill="currentColor" fillOpacity="0.16" />
+      <path d="M18.5 15.5c.3 1.4 1.1 2.2 2.5 2.5-1.4.3-2.2 1.1-2.5 2.5-.3-1.4-1.1-2.2-2.5-2.5 1.4-.3 2.2-1.1 2.5-2.5Z" fill="currentColor" fillOpacity="0.24" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" fill="currentColor" fillOpacity="0.14" />
+      <path d="m16 16 4.5 4.5" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="15.5" cy="8.5" r="4.5" fill="currentColor" fillOpacity="0.16" />
+      <circle cx="16.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+      <path d="m12.3 11.7-7.8 7.8a1.2 1.2 0 0 0 0 1.7l.3.3a1.2 1.2 0 0 0 1.7 0L9 19l1.5 1.5L12 19l-1.5-1.5 2.3-2.3" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 7h6M14 7h6M4 12h10M18 12h2M4 17h3M11 17h9" />
+      <circle cx="12" cy="7" r="2" fill="currentColor" fillOpacity="0.18" />
+      <circle cx="16" cy="12" r="2" fill="currentColor" fillOpacity="0.18" />
+      <circle cx="9" cy="17" r="2" fill="currentColor" fillOpacity="0.18" />
+    </>
+  ),
+  history: (
+    <>
+      <circle cx="12" cy="12" r="8" strokeOpacity="0.18" fill="currentColor" fillOpacity="0.14" />
+      <path d="M4.6 9A8 8 0 1 1 6.3 17.6M4 4.5V9h4.5M12 8v4l2.8 2.2" />
+    </>
+  ),
+  play: (
+    <path d="M7.5 5.4c0-.9 1-1.4 1.7-.9l10 6.6c.6.4.6 1.4 0 1.8l-10 6.6c-.7.5-1.7 0-1.7-.9V5.4Z" fill="currentColor" fillOpacity="0.3" />
+  ),
+  bug: (
+    <>
+      <rect x="8" y="8" width="8" height="10" rx="4" fill="currentColor" fillOpacity="0.16" />
+      <path d="M9.5 8V6.5a2.5 2.5 0 0 1 5 0V8M4.5 11.5H8M16 11.5h3.5M5 16.5l3-1.5M19 16.5l-3-1.5M12 11v7" />
+    </>
+  ),
+  stop: (
+    <rect x="6.5" y="6.5" width="11" height="11" rx="3" fill="currentColor" fillOpacity="0.3" />
+  ),
+  terminal: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="currentColor" fillOpacity="0.16" />
+      <path d="m7.5 10 3 2.5-3 2.5M12.5 15h4" />
+    </>
+  ),
+  git: (
+    <>
+      <circle cx="6.5" cy="6" r="2.3" fill="currentColor" fillOpacity="0.18" />
+      <circle cx="17.5" cy="8" r="2.3" fill="currentColor" fillOpacity="0.18" />
+      <circle cx="6.5" cy="18" r="2.3" fill="currentColor" fillOpacity="0.18" />
+      <path d="M6.5 8.5v7M17.5 10.5c0 4-3.5 5-11 5" />
+    </>
+  ),
+  java: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="4.5" fill="currentColor" fillOpacity="0.16" />
+      <path d="M13.5 8.5v5a2.5 2.5 0 0 1-5 0" />
+      <circle cx="13.5" cy="6.2" r="0.9" fill="currentColor" stroke="none" />
+    </>
+  )
+}
+
+export default function PopIcon({ name, size = 18, className = '', strokeWidth = 1.75 }) {
+  const custom = DUOTONE_ICONS[name]
   const d = icons[name] || icons.file
   return (
     <svg className={`pop-icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none"
       stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {d.split(/ (?=M)/).map((part, index) => <path key={index} d={part} />)}
+      {custom || d.split(/ (?=M)/).map((part, index) => <path key={index} d={part} />)}
     </svg>
   )
 }
