@@ -1,5 +1,15 @@
 import { insertJavaImport, maskJavaNonCode } from './javaImports.js'
 import { javaOutline } from './javaOutline.js'
+import {
+  extractFileImports,
+  getJdkClassMembers,
+  getJdkConstructors,
+  getJdkOverloads,
+  getJdkQuickDocEntry,
+  getJdkTypesList,
+  JDK_IMPORTS,
+  resolveJdkQualified
+} from './jdkIndex.js'
 
 const JAVA_KEYWORDS = new Set((
   'abstract assert boolean break byte case catch char class const continue default do double else enum extends ' +
@@ -470,6 +480,8 @@ const STATIC_CHAIN_MEMBERS = {
     m('fill', 'void', 'T[] a, T val'),
     m('binarySearch', 'int', 'T[] a, T key'),
     m('equals', 'boolean', 'Object[] a, Object[] b'),
+    m('compare', 'int', 'T[] a, T[] b'),
+    m('mismatch', 'int', 'T[] a, T[] b'),
     m('stream', 'Stream<T>', 'T[] array')
   ],
   'Math': [
@@ -493,6 +505,16 @@ const STATIC_CHAIN_MEMBERS = {
     m('min', 'T', 'Collection<? extends T> coll'),
     m('frequency', 'int', 'Collection<?> c, Object o'),
     m('swap', 'void', 'List<?> list, int i, int j'),
+    m('binarySearch', 'int', 'List<? extends Comparable<? super T>> list, T key'),
+    m('fill', 'void', 'List<? super T> list, T obj'),
+    m('copy', 'void', 'List<? super T> dest, List<? extends T> src'),
+    m('rotate', 'void', 'List<?> list, int distance'),
+    m('replaceAll', 'boolean', 'List<T> list, T oldVal, T newVal'),
+    m('disjoint', 'boolean', 'Collection<?> c1, Collection<?> c2'),
+    m('reverseOrder', 'Comparator<T>'),
+    m('singletonList', 'List<T>', 'T o'),
+    m('nCopies', 'List<T>', 'int n, T o'),
+    m('unmodifiableList', 'List<T>', 'List<? extends T> list'),
     m('emptyList', 'List<T>'),
     m('emptySet', 'Set<T>'),
     m('emptyMap', 'Map<K, V>')
@@ -560,6 +582,35 @@ const STATIC_CHAIN_MEMBERS = {
     m('entry', 'Map.Entry<K, V>', 'K k, V v'),
     m('copyOf', 'Map<K, V>', 'Map<? extends K, ? extends V> map')
   ]
+}
+
+const STATIC_CHAIN_IMPORTS = {
+  ...JDK_IMPORTS,
+  Arrays: 'java.util.Arrays',
+  Collections: 'java.util.Collections',
+  Objects: 'java.util.Objects',
+  Collectors: 'java.util.stream.Collectors',
+  List: 'java.util.List',
+  Set: 'java.util.Set',
+  Map: 'java.util.Map'
+}
+
+const STATIC_CHAIN_LOWER = new Map([
+  ...Object.keys(STATIC_CHAIN_IMPORTS).map((key) => [key.toLowerCase(), key]),
+  ...Object.keys(STATIC_CHAIN_MEMBERS).map((key) => [key.toLowerCase(), key])
+])
+
+function dedupeMembersByName(primary = [], secondary = []) {
+  const out = []
+  const seen = new Set()
+  for (const item of [...primary, ...secondary]) {
+    if (!item?.name) continue
+    const key = `${item.kind}:${item.name}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
 }
 
 const CONSTRUCTOR_SIGNATURES = {
@@ -796,6 +847,15 @@ const STANDARD_TYPES = [
   detail: importQualified || `${pkg}.${name}`
 }))
 
+const ALL_JDK_TYPES = (() => {
+  const curatedNames = new Set(STANDARD_TYPES.map((t) => t.name))
+  const extras = getJdkTypesList().filter((t) => !curatedNames.has(t.name))
+  return [
+    ...STANDARD_TYPES.map((t) => ({ ...t, coreRank: -1 })),
+    ...extras
+  ]
+})()
+
 const EXPRESSION_KEYWORDS = (
   'new true false null this super instanceof'
 ).split(' ').map((kw) => ({
@@ -974,18 +1034,32 @@ function extractScopedSymbols(path, source, code, line, caretOffset) {
     if (/^[\w$.<>[\] ]+\s+[\w$]+\s*\([^)]*\)\s*$/.test(declSource)) continue
 
     const rawDeclSource = isHeaderStmt ? declSource : source.slice(stmtOffset, stmtMatch.index + stmtMatch[0].length)
-    const declLine = code.slice(0, stmtOffset).split('\n').length
-    const cleanDeclSnippet = rawDeclSource.replace(/\s+/g, ' ').trim().slice(0, 72)
-    for (const decl of parseTypedDeclarators(rawDeclSource)) {
+    let decls = parseTypedDeclarators(rawDeclSource)
+    let effDeclOffset = stmtOffset
+    let effDeclSnippet = rawDeclSource.replace(/\s+/g, ' ').trim().slice(0, 72)
+    if (!decls.length && !isHeaderStmt && rawDeclSource.includes('\n')) {
+      const subLines = rawDeclSource.split('\n')
+      const lastRaw = subLines.at(-1)
+      const tailLine = lastRaw.trim()
+      if (tailLine) {
+        decls = parseTypedDeclarators(tailLine)
+        if (decls.length) {
+          effDeclOffset = stmtOffset + rawDeclSource.lastIndexOf('\n') + 1 + Math.max(0, lastRaw.search(/\S/))
+          effDeclSnippet = tailLine.replace(/\s+/g, ' ').trim().slice(0, 72)
+        }
+      }
+    }
+    const declLine = code.slice(0, effDeclOffset).split('\n').length
+    for (const decl of decls) {
       symbols.push({
         name: decl.name,
         insertText: decl.name,
         type: decl.type,
         kind: 'local',
         badge: 'v',
-        offset: stmtOffset,
+        offset: effDeclOffset,
         declLine,
-        declText: cleanDeclSnippet,
+        declText: effDeclSnippet,
         detail: `${decl.type} ${decl.name}`
       })
     }
@@ -1415,6 +1489,7 @@ function extractDotReceiverExpr(beforeDotWithDot) {
   let pDepth = 0
   let bDepth = 0
   let aDepth = 0
+  let startIdx = -1
   let end = i + 1
   while (i >= 0) {
     const ch = beforeDotWithDot[i]
@@ -1448,7 +1523,7 @@ function extractDotReceiverExpr(beforeDotWithDot) {
         // Keep `new Type(...)` together
         const prevSlice = beforeDotWithDot.slice(0, i).trimEnd()
         if (/\bnew$/.test(prevSlice)) {
-          i = prevSlice.length - 3
+          startIdx = prevSlice.length - 3
           break
         }
         // Keep `a . b` across spaces around dot
@@ -1468,7 +1543,7 @@ function extractDotReceiverExpr(beforeDotWithDot) {
     }
     i--
   }
-  const expr = beforeDotWithDot.slice(Math.max(0, i), end).trim()
+  const expr = beforeDotWithDot.slice(startIdx >= 0 ? startIdx : i + 1, end).trim()
   if (/^\d+$/.test(expr)) return ''
   return expr
 }
@@ -1523,21 +1598,47 @@ function resolveTypeMembersForType(typeStr, code, projectClasses, variables, met
   if (/^(?:int|long|double|float|boolean|char|byte|short|void)$/.test(baseType)) {
     return { members: [], staticOwner: null }
   }
+  const imports = extractFileImports(code)
+  const jdkMembers = getJdkClassMembers(typeStr, { instanceOnly: true, imports })
   if (TYPE_MEMBERS[baseType]) {
-    return { members: mergeObjectMembers(TYPE_MEMBERS[baseType]), staticOwner: null }
+    const merged = dedupeMembersByName(TYPE_MEMBERS[baseType], jdkMembers)
+    return { members: mergeObjectMembers(merged), staticOwner: null }
   }
   const customCls = resolveProjectClass(code, typeStr, projectClasses)
   if (customCls) {
     return { members: mergeObjectMembers(projectClassToMembers(customCls, false)), staticOwner: null }
   }
+  if (jdkMembers.length) {
+    return { members: mergeObjectMembers(jdkMembers), staticOwner: null }
+  }
   return { members: [], staticOwner: null }
+}
+
+function getStaticMembersForKey(key, code) {
+  const imports = extractFileImports(code)
+  if (key === 'System.out' || key === 'System.err') {
+    return dedupeMembersByName(STATIC_CHAIN_MEMBERS[key], getJdkClassMembers('java.io.PrintStream', { instanceOnly: true, imports }))
+  }
+  const primary = STATIC_CHAIN_MEMBERS[key] || []
+  const extra = getJdkClassMembers(key, { staticOnly: true, imports })
+  return dedupeMembersByName(primary, extra)
 }
 
 function resolveReceiverMembers(receiverExpr, path, source, code, line, caretOffset, variables, methods, projectClasses) {
   if (!receiverExpr) return { members: [], ownerType: '', staticKey: '' }
   const cleanWhole = receiverExpr.replace(/\s*\.\s*/g, '.').trim()
-  if (STATIC_CHAIN_MEMBERS[cleanWhole]) {
-    return { members: STATIC_CHAIN_MEMBERS[cleanWhole], ownerType: cleanWhole, staticKey: cleanWhole }
+  const exactOrCiStaticKey = STATIC_CHAIN_MEMBERS[cleanWhole]
+    ? cleanWhole
+    : (!variables.some((v) => v.name === cleanWhole) ? STATIC_CHAIN_LOWER.get(cleanWhole.toLowerCase()) : '')
+  if (exactOrCiStaticKey) {
+    const staticMembers = getStaticMembersForKey(exactOrCiStaticKey, code)
+    if (staticMembers.length) {
+      return {
+        members: staticMembers,
+        ownerType: exactOrCiStaticKey,
+        staticKey: exactOrCiStaticKey
+      }
+    }
   }
   if (cleanWhole === 'this') {
     return { members: [...variables.filter((v) => v.kind === 'field'), ...methods], ownerType: 'this', staticKey: '' }
@@ -1596,11 +1697,13 @@ function resolveReceiverMembers(receiverExpr, path, source, code, line, caretOff
         curType = 'Object'
       } else {
         const recvVar = variables.find((v) => v.name === base)
+        const ciStatic = !recvVar ? STATIC_CHAIN_LOWER.get(base.toLowerCase()) : ''
         if (recvVar) {
           curType = recvVar.type
-        } else if (STATIC_CHAIN_MEMBERS[base]) {
-          staticKey = base
-          curType = `__STATIC__:${base}`
+        } else if (STATIC_CHAIN_MEMBERS[base] || (ciStatic && getStaticMembersForKey(ciStatic, code).length)) {
+          const sk = STATIC_CHAIN_MEMBERS[base] ? base : ciStatic
+          staticKey = sk
+          curType = `__STATIC__:${sk}`
         } else {
           const staticCls = resolveProjectClass(code, base, projectClasses)
           if (staticCls) {
@@ -1624,7 +1727,7 @@ function resolveReceiverMembers(receiverExpr, path, source, code, line, caretOff
       candidates = [...variables.filter((v) => v.kind === 'field'), ...methods]
     } else if (curType.startsWith('__STATIC__:')) {
       const sk = curType.slice('__STATIC__:'.length)
-      candidates = STATIC_CHAIN_MEMBERS[sk] || []
+      candidates = getStaticMembersForKey(sk, code)
     } else if (curType.startsWith('__STATIC_CLS__:')) {
       const qn = curType.slice('__STATIC_CLS__:'.length)
       const cls = projectClasses.find((c) => c.qualifiedName === qn)
@@ -1647,7 +1750,7 @@ function resolveReceiverMembers(receiverExpr, path, source, code, line, caretOff
   }
   if (curType.startsWith('__STATIC__:')) {
     const sk = curType.slice('__STATIC__:'.length)
-    return { members: STATIC_CHAIN_MEMBERS[sk] || [], ownerType: sk, staticKey: sk }
+    return { members: getStaticMembersForKey(sk, code), ownerType: sk, staticKey: sk }
   }
   if (curType.startsWith('__STATIC_CLS__:')) {
     const qn = curType.slice('__STATIC_CLS__:'.length)
@@ -1766,9 +1869,11 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
 
   // Check dot-access completion: `arr.`, `System.out.`, `str.trim().`, `arr[0].`, `findDuplicates(str).`, `this.`
   let pool = []
+  let dotStaticKey = ''
   if (isDotAccess) {
     const resolved = resolveReceiverMembers(receiverExpr, path, source, code, line, caretOffset, variables, methods, projectClasses)
     pool = resolved.members
+    dotStaticKey = resolved.staticKey || ''
     if (!pool.length) return null
   } else {
     const usableVars = variables.filter((v) => !(v.kind === 'field' && isStaticMethod && !v.isStatic))
@@ -1780,13 +1885,15 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
         ? [...METHOD_BODY_KEYWORDS, ...EXPRESSION_KEYWORDS]
         : EXPRESSION_KEYWORDS
     const inNewExpr = /\bnew\s+$/.test(beforeWord)
+    const genericNewNames = new Set(['ArrayList', 'HashMap', 'HashSet', 'LinkedList', 'LinkedHashMap', 'TreeMap', 'TreeSet', 'ArrayDeque', 'Stack', 'PriorityQueue'])
+    const baseTypePool = prefix ? ALL_JDK_TYPES : STANDARD_TYPES.map((t) => ({ ...t, coreRank: -1 }))
     const stdTypes = inNewExpr
-      ? STANDARD_TYPES.filter((t) => ['ArrayList', 'HashMap', 'HashSet', 'LinkedList', 'LinkedHashMap', 'TreeMap', 'TreeSet', 'ArrayDeque', 'StringBuilder', 'Scanner', 'Stack', 'PriorityQueue'].includes(t.name))
+      ? baseTypePool
         .map((t) => {
-          const ctor = t.name === 'Scanner' ? 'Scanner(System.in)' : ['ArrayList', 'HashMap', 'HashSet', 'LinkedList', 'LinkedHashMap', 'TreeMap', 'TreeSet', 'ArrayDeque', 'Stack', 'PriorityQueue'].includes(t.name) ? `${t.name}<>()` : `${t.name}()`
+          const ctor = t.name === 'Scanner' ? 'Scanner(System.in)' : genericNewNames.has(t.name) ? `${t.name}<>()` : `${t.name}()`
           return { ...t, insertText: ctor, displayText: ctor, caretOffsetDelta: t.name === 'Scanner' ? ctor.length : ctor.indexOf('(') + 1 }
         })
-      : STANDARD_TYPES
+      : baseTypePool
 
     const seenTypeNames = new Set(stdTypes.map((t) => t.name))
     const customTypes = []
@@ -1848,13 +1955,17 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
         : 2
       const indexPenalty = arrayIndexBoost && !isNumericType(item.type) ? 1 : 0
       const staticPenalty = isStaticMethod && item.kind === 'method' && item.isStatic === false ? 1 : 0
-      return { item, matchTier, indexPenalty, staticPenalty }
+      const lowPrioPenalty = item.lowPriority ? 1 : 0
+      const typeRankPenalty = item.kind === 'type' ? Math.max(0, (item.coreRank ?? 0) + 1) : 0
+      return { item, matchTier, indexPenalty, staticPenalty, lowPrioPenalty, typeRankPenalty }
     })
     .sort((a, b) =>
       a.matchTier - b.matchTier ||
       a.indexPenalty - b.indexPenalty ||
+      a.lowPrioPenalty - b.lowPrioPenalty ||
       (kindRank[a.item.kind] ?? 9) - (kindRank[b.item.kind] ?? 9) ||
       a.staticPenalty - b.staticPenalty ||
+      a.typeRankPenalty - b.typeRankPenalty ||
       a.item.name.length - b.item.name.length ||
       a.item.name.localeCompare(b.item.name)
     )
@@ -1880,6 +1991,13 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
 
   const replaceStart = lineStart + wordStart
   const replaceEnd = lineStart + column
+  const dotStaticRoot = dotStaticKey ? dotStaticKey.split('.')[0] : ''
+  const dotImportQualified = dotStaticRoot ? STATIC_CHAIN_IMPORTS[dotStaticRoot] || null : null
+  const typedReceiverMatchesLower = Boolean(
+    dotStaticKey &&
+    receiverExpr &&
+    receiverExpr.replace(/\s*\.\s*/g, '.').trim() !== dotStaticKey
+  )
   return {
     offset: wordStart,
     replaceStart,
@@ -1889,16 +2007,29 @@ export function getJavaCompletions(path, source, line, column, { explicit = fals
     hintOnly,
     items: matches.map((item) => {
       const insertText = item.insertText || item.name
-      let nextSource = source.slice(0, replaceStart) + insertText + source.slice(replaceEnd)
-      let nextCaret = replaceStart + (item.caretOffsetDelta ?? insertText.length)
-      if (item.importQualified && !hasImportOrSamePackage(code, item.importQualified)) {
-        const imported = insertJavaImport(nextSource, item.importQualified)
+      let effStart = replaceStart
+      let effPrefixText = insertText
+      if (typedReceiverMatchesLower) {
+        const rawRecvIdx = beforeWord.lastIndexOf(receiverExpr)
+        if (rawRecvIdx >= 0) {
+          const recvOffset = lineStart + rawRecvIdx
+          const dotTail = source.slice(recvOffset + receiverExpr.length, replaceStart)
+          effStart = recvOffset
+          effPrefixText = dotStaticKey + dotTail + insertText
+        }
+      }
+      let nextSource = source.slice(0, effStart) + effPrefixText + source.slice(replaceEnd)
+      let nextCaret = effStart + (effPrefixText.length - insertText.length) + (item.caretOffsetDelta ?? insertText.length)
+      const importQual = item.importQualified || dotImportQualified
+      if (importQual && !hasImportOrSamePackage(code, importQual)) {
+        const imported = insertJavaImport(nextSource, importQual)
         nextSource = imported.source
-        if (imported.offset <= replaceStart) nextCaret += imported.length
+        if (imported.offset <= effStart) nextCaret += imported.length
       }
       return {
         ...item,
         insertText,
+        importQualified: importQual || item.importQualified,
         source: nextSource,
         caret: nextCaret
       }
@@ -1958,6 +2089,7 @@ export function getJavaParameterInfo(path, source, line, column, { projectClasse
     signatures.push({ params, returnType, label: `${methodName}(${params.join(', ')})` })
   }
 
+  const imports = extractFileImports(code)
   if (receiverExpr) {
     const { variables, methods } = extractScopedSymbols(path, source, code, line, caretOffset)
     const { members, ownerType, staticKey } = resolveReceiverMembers(
@@ -1967,6 +2099,18 @@ export function getJavaParameterInfo(path, source, line, column, { projectClasse
     const overloadKey = staticKey ? `${staticKey}.${methodName}` : baseOwner ? `${baseOwner}.${methodName}` : ''
     if (overloadKey && OVERLOAD_SIGNATURES[overloadKey]) {
       for (const ov of OVERLOAD_SIGNATURES[overloadKey]) {
+        addSig(ov.params, substituteGenericType(ownerType, ov.returnType))
+      }
+    }
+    const jdkTarget = staticKey === 'System.out' || staticKey === 'System.err'
+      ? 'java.io.PrintStream'
+      : (staticKey || ownerType)
+    if (jdkTarget) {
+      const jdkOvs = getJdkOverloads(jdkTarget, methodName, {
+        staticOnly: Boolean(staticKey) && staticKey !== 'System.out' && staticKey !== 'System.err',
+        imports
+      })
+      for (const ov of jdkOvs) {
         addSig(ov.params, substituteGenericType(ownerType, ov.returnType))
       }
     }
@@ -1988,6 +2132,9 @@ export function getJavaParameterInfo(path, source, line, column, { projectClasse
         for (const ctor of CONSTRUCTOR_SIGNATURES[methodName]) {
           addSig(ctor.params, ctor.returnType)
         }
+      }
+      for (const ctor of getJdkConstructors(methodName, { imports })) {
+        addSig(ctor.params, ctor.returnType)
       }
     } else {
       const outline = javaOutline(path, source)
@@ -2035,26 +2182,18 @@ export function getJavaQuickDoc(path, source, line, column, { projectClasses = [
   const caretOffset = lineStart + wordMatch.index
   const beforeWord = lineText.slice(0, wordMatch.index)
 
+  const imports = extractFileImports(code)
+
   // 1. Receiver member lookup (`receiver.word`)
-  const chainMatch = /([\w$.]+)\s*\.\s*$/.exec(beforeWord)
-  if (chainMatch) {
-    const chain = chainMatch[1].replace(/\s+/g, '')
-    if (STATIC_CHAIN_MEMBERS[chain]) {
-      const mem = STATIC_CHAIN_MEMBERS[chain].find((x) => x.name === word)
-      if (mem) {
-        return {
-          title: `${chain}.${word}`,
-          signature: `${mem.type} ${chain}.${mem.displayText}`,
-          location: 'Java Standard Library',
-          javadoc: '',
-          offset: wordMatch.index
-        }
-      }
-    }
-    const { variables } = extractScopedSymbols(path, source, code, line, caretOffset)
-    const recv = variables.find((v) => v.name === chain)
-    const targetType = recv ? recv.type : chain
-    const cls = resolveProjectClass(code, targetType, projectClasses)
+  const chainExpr = extractDotReceiverExpr(beforeWord)
+  if (chainExpr) {
+    const cleanChain = chainExpr.replace(/\s*\.\s*/g, '.').trim()
+    const { variables, methods } = extractScopedSymbols(path, source, code, line, caretOffset)
+    const { ownerType, staticKey } = resolveReceiverMembers(cleanChain, path, source, code, line, caretOffset, variables, methods, projectClasses)
+    const lookupOwner = ownerType === 'System.out' || ownerType === 'System.err'
+      ? 'java.io.PrintStream'
+      : (staticKey || ownerType || cleanChain)
+    const cls = resolveProjectClass(code, lookupOwner, projectClasses)
     if (cls) {
       const meth = cls.methods?.find((x) => x.name === word)
       if (meth) {
@@ -2077,14 +2216,28 @@ export function getJavaQuickDoc(path, source, line, column, { projectClasses = [
         }
       }
     }
-    const baseType = targetType.replace(/<.*$/, '').split('.').at(-1).trim()
+    const jdkDoc = getJdkQuickDocEntry(lookupOwner, word, { imports })
+    if (jdkDoc) {
+      return { ...jdkDoc, offset: wordMatch.index }
+    }
+    const staticMem = STATIC_CHAIN_MEMBERS[cleanChain]?.find((x) => x.name === word)
+    if (staticMem) {
+      return {
+        title: `${cleanChain}.${word}`,
+        signature: `${staticMem.type} ${cleanChain}.${staticMem.displayText}`,
+        location: 'Java Standard Library',
+        javadoc: staticMem.doc || '',
+        offset: wordMatch.index
+      }
+    }
+    const baseType = lookupOwner.replace(/<.*$/, '').split('.').at(-1).trim()
     const stdMem = (TYPE_MEMBERS[baseType] || []).find((x) => x.name === word)
     if (stdMem) {
       return {
         title: `${baseType}.${word}`,
         signature: `${stdMem.type} ${stdMem.displayText}`,
         location: 'Java Standard Library',
-        javadoc: '',
+        javadoc: stdMem.doc || '',
         offset: wordMatch.index
       }
     }
@@ -2141,6 +2294,10 @@ export function getJavaQuickDoc(path, source, line, column, { projectClasses = [
   }
 
   // 5. Standard JDK class doc
+  const jdkClassDoc = getJdkQuickDocEntry(word, null, { imports })
+  if (jdkClassDoc) {
+    return { ...jdkClassDoc, offset: wordMatch.index }
+  }
   const stdType = STANDARD_TYPES.find((t) => t.name === word)
   if (stdType) {
     return {

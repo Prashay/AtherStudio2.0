@@ -21,6 +21,7 @@ export const KEYMAP_ACTIONS = [
   { id: 'moveLineUp', label: 'Move line up', group: 'Editor', scope: 'editor' },
   { id: 'moveLineDown', label: 'Move line down', group: 'Editor', scope: 'editor' },
   { id: 'toggleComment', label: 'Toggle line comment', group: 'Editor', scope: 'editor' },
+  { id: 'quickFix', label: 'Show quick fixes', group: 'Navigation', scope: 'editor' },
   { id: 'javaComment', label: 'Insert Javadoc / Java comment', group: 'Editor', scope: 'editor' },
   { id: 'formatCode', label: 'Format code', group: 'Editor', scope: 'editor' },
   { id: 'findInFile', label: 'Find in file', group: 'Editor', scope: 'editor' },
@@ -29,7 +30,6 @@ export const KEYMAP_ACTIONS = [
   { id: 'gotoDeclaration', label: 'Go to declaration or usages', group: 'Navigation', scope: 'editor' },
   { id: 'findUsages', label: 'Find usages (class or method)', group: 'Navigation', scope: 'editor' },
   { id: 'navigateBack', label: 'Navigate back', group: 'Navigation', scope: 'global' },
-  { id: 'quickFix', label: 'Show quick fixes', group: 'Navigation', scope: 'editor' },
   { id: 'toggleBreakpoint', label: 'Toggle breakpoint', group: 'Run and debug', scope: 'editor' },
   // Search
   { id: 'searchEverywhere', label: 'Search everywhere (files)', group: 'Search', scope: 'global' },

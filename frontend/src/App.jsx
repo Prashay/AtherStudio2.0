@@ -5582,9 +5582,11 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
           <button type="button" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)}><PopIcon name="settings" size={16} /></button>
         </nav>
         <nav className="workbench-strip tools-strip" aria-label="Workspace tools">
-          <button type="button" aria-label="Toggle AI Chat" title="AI Chat" aria-pressed={rightOpen && mode === 'editor'} onClick={toggleAssistant}>
-            <WorkbenchIcon name="ai" />
-          </button>
+          {enabledViews.agent && (
+            <button type="button" aria-label="Toggle AI Chat" title="AI Chat" aria-pressed={rightOpen && mode === 'editor'} onClick={toggleAssistant}>
+              <WorkbenchIcon name="ai" />
+            </button>
+          )}
           <button type="button" aria-label="Toggle Maven" title="Maven" aria-pressed={mavenSideOpen && !rightOpen} onClick={toggleMaven}><PopIcon name="maven" size={16} /></button>
         </nav>
         <nav className="workbench-strip bottom-tools-strip" aria-label="Bottom tools">
@@ -6822,6 +6824,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                         autocomplete={settings.editorAutocomplete !== false}
                         showLineNumbers={showLineNumbers}
                         onToggleLineNumbers={toggleLineNumbers}
+                      onSave={saveFile}
+                      saveAsDownload={!workspace.root || virtualFiles}
                         onChange={updateContent}
                         outline={outline}
                         externalFoldedLines={editorFolds}
@@ -6898,6 +6902,8 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       autocomplete={settings.editorAutocomplete !== false}
                       showLineNumbers={showLineNumbers}
                       onToggleLineNumbers={toggleLineNumbers}
+                      onSave={saveFile}
+                      saveAsDownload={!workspace.root || virtualFiles}
                       onChange={updateContent}
                       outline={outline}
                       externalFoldedLines={editorFolds}
@@ -6912,51 +6918,6 @@ ${lastUserPrompt ? `> ${lastUserPrompt}` : '*(No prior prompt in thread)*'}
                       keymap={keymapBindings}
                     />
                   )}
-                  <div className="editor-bar">
-                    {current.path.endsWith('.java') && matchingBraceInfo?.path === current.path && matchingBraceInfo?.line > 0 && (
-                      <button
-                        type="button"
-                        className="ghost tiny editor-bar-brace"
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          if (typeof matchingBraceInfo.caretOffset === 'number') {
-                            pushNavLocation({ path: current.path, offset: matchingBraceInfo.caretOffset })
-                          }
-                          setEditorJump({
-                            path: current.path,
-                            offset: matchingBraceInfo.offset,
-                            unfold: true,
-                            at: Date.now()
-                          })
-                        }}
-                        title={`Jump to matching ${matchingBraceInfo.label} on line ${matchingBraceInfo.line}`}
-                      >
-                        Matching {matchingBraceInfo.label} on line {matchingBraceInfo.line}
-                      </button>
-                    )}
-                    <span className="path" role="status">{editorNotice || current.path}</span>
-                    <div className="editor-bar-actions">
-                      {current.path.endsWith('.java') && /\bstatic\s+void\s+main\s*\(/.test(current.content) && (
-                        <button className="ghost tiny run-toggle workbench-icon-button" onClick={() => executeApplication(false, activeMain)} aria-label="Run main" title="Run main"><TreeIcon name="play" /></button>
-                      )}
-                      <button
-                        className="ghost tiny ask-ai-file-btn workbench-icon-button"
-                        onClick={() => {
-                          setDraft(`Analyze and explain ${current.path}: `)
-                          openChat()
-                        }}
-                        title="Ask AI about this file"
-                        aria-label="Ask AI about this file"
-                      >
-                        <WorkbenchIcon name="chat" />
-                      </button>
-                      <button className="primary workbench-icon-button" onClick={saveFile}
-                        title={!workspace.root || virtualFiles ? 'Download file' : 'Save file'}
-                        aria-label={!workspace.root || virtualFiles ? 'Download file' : 'Save file'}>
-                        <WorkbenchIcon name={!workspace.root || virtualFiles ? 'download' : 'save'} />
-                      </button>
-                    </div>
-                  </div>
                 </div>
               ) : (
                 <div className="workbench-home">

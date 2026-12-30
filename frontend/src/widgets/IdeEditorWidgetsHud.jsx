@@ -26,7 +26,9 @@ export default function IdeEditorWidgetsHud({
   onSetInlinePanel,
   onApplyTextReplace,
   onReplaceCode,
-  onAskAiOptimize
+  onAskAiOptimize,
+  breadcrumbs = [],
+  cornerActions = null
 }) {
   const isJava = Boolean(path && path.endsWith('.java'))
   const complexity = useMemo(
@@ -39,6 +41,7 @@ export default function IdeEditorWidgetsHud({
 
   const [rxPattern, setRxPattern] = useState(initialRegex)
   const [rxSample, setRxSample] = useState('max=35 second=34')
+  const [showPath, setShowPath] = useState(false)
 
   useEffect(() => {
     setRxPattern(initialRegex)
@@ -56,7 +59,7 @@ export default function IdeEditorWidgetsHud({
 
   if (!path) return null
   const showComplexity = Boolean(complexity && enabledWidgets.complexity !== false)
-  const showLensBar = showComplexity || unusedImports.unused.length > 0 || Boolean(ghostDiff) || Boolean(inlinePanel)
+  const showLensBar = showComplexity || unusedImports.unused.length > 0 || Boolean(ghostDiff) || Boolean(inlinePanel) || breadcrumbs.length > 0 || Boolean(cornerActions)
   if (!showLensBar && !peekState && !inlinePanel) return null
 
   return (
@@ -92,11 +95,44 @@ export default function IdeEditorWidgetsHud({
             >
               Regex
             </button>
+            {breadcrumbs.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className={`ide-lens-btn ide-path-btn ${showPath ? 'is-on' : ''}`}
+                  onClick={() => setShowPath((open) => !open)}
+                  aria-pressed={showPath}
+                  title={showPath ? 'Hide file path' : 'Show file path'}
+                  aria-label={showPath ? 'Hide file path' : 'Show file path'}
+                >
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M1.75 4.25a1 1 0 0 1 1-1h3.3l1.35 1.5h5.85a1 1 0 0 1 1 1v6.25a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1V4.25Z" />
+                  </svg>
+                </button>
+                {showPath && (
+                  <nav className="ide-inline-breadcrumbs" aria-label="Code Breadcrumbs">
+                    {breadcrumbs.map((crumb, idx) => (
+                      <React.Fragment key={`${crumb.kind}:${crumb.label}:${idx}`}>
+                        {idx > 0 && <span className="breadcrumb-sep" aria-hidden="true">›</span>}
+                        <button type="button" className={`breadcrumb-item is-${crumb.kind}`} onClick={crumb.onClick} title={`Jump to ${crumb.label}`}>
+                          {crumb.label}
+                        </button>
+                      </React.Fragment>
+                    ))}
+                  </nav>
+                )}
+              </>
+            )}
           </div>
-          {showComplexity && (
-            <div className="ide-complexity-pills" title={complexity.note}>
-              <span className="ide-lens-badge is-time">{complexity.time} Time</span>
-              <span className="ide-lens-badge is-space">{complexity.space} Space</span>
+          {(showComplexity || cornerActions) && (
+            <div className="ide-scope-right">
+              {showComplexity && (
+                <div className="ide-complexity-pills" title={complexity.note}>
+                  <span className="ide-lens-badge is-time">{complexity.time} Time</span>
+                  <span className="ide-lens-badge is-space">{complexity.space} Space</span>
+                </div>
+              )}
+              {cornerActions}
             </div>
           )}
         </div>

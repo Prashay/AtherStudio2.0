@@ -2446,12 +2446,28 @@ body::-webkit-scrollbar,
   gap: 5px;
   flex-shrink: 0;
 }
+.ide-scope-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
 .ide-complexity-pills {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
   flex-shrink: 0;
+}
+.ide-scope-bar .editor-corner-actions {
+  position: static;
+  right: auto;
+  top: auto;
+  z-index: 6;
+}
+.ide-scope-bar .editor-corner-btn {
+  width: 24px;
+  height: 24px;
 }
 .ide-lens-badge {
   padding: 2px 7px;
@@ -2488,6 +2504,29 @@ body::-webkit-scrollbar,
   border-color: color-mix(in srgb, var(--ui-accent, #8b82f6) 55%, transparent);
   background: color-mix(in srgb, var(--ui-accent, #8b82f6) 14%, transparent);
 }
+.ide-path-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+  line-height: 1;
+}
+.ide-inline-breadcrumbs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 1px;
+  max-width: min(60vw, 680px);
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 11px;
+  color: var(--muted, #a1a1aa);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ide-inline-breadcrumbs::-webkit-scrollbar { display: none; }
 .ide-inline-card {
   border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
   border-radius: 8px;

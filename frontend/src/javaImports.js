@@ -1,3 +1,5 @@
+import { JDK_IMPORTS } from './jdkIndex.js'
+
 const typePackages = {
   'java.util': 'ArrayDeque ArrayList Arrays Collection Collections Comparator Deque EnumMap EnumSet HashMap HashSet Iterator LinkedHashMap LinkedHashSet LinkedList List ListIterator Map NavigableMap NavigableSet Objects Optional OptionalInt PriorityQueue Queue Random Scanner Set SortedMap SortedSet Spliterator StringJoiner TreeMap TreeSet UUID',
   'java.util.concurrent': 'Callable CompletableFuture ConcurrentHashMap CountDownLatch Executor ExecutorService Executors Future TimeUnit',
@@ -34,9 +36,42 @@ const commonTypos = {
   'restController': 'org.springframework.web.bind.annotation.RestController',
 }
 
-const importsByType = new Map(Object.entries(typePackages).flatMap(([pkg, types]) =>
-  types.split(' ').map((type) => [type, pkg + '.' + type])
-))
+const ANNOTATION_PACKAGES = new Set([
+  'org.springframework.stereotype',
+  'org.springframework.beans.factory.annotation',
+  'org.springframework.context.annotation',
+  'org.springframework.web.bind.annotation',
+  'org.springframework.boot.autoconfigure',
+  'org.springframework.transaction.annotation',
+  'lombok',
+  'lombok.extern.slf4j',
+  'lombok.extern.log4j',
+  'jakarta.annotation',
+  'jakarta.validation',
+  'jakarta.validation.constraints'
+])
+
+const annotationImportsByType = new Map()
+const importsByType = new Map(Object.entries(JDK_IMPORTS))
+for (const [pkg, types] of Object.entries(typePackages)) {
+  for (const type of types.split(' ')) {
+    if (!type) continue
+    const qualified = pkg + '.' + type
+    if (ANNOTATION_PACKAGES.has(pkg)) {
+      annotationImportsByType.set(type, qualified)
+      if (!importsByType.has(type)) importsByType.set(type, qualified)
+    } else {
+      importsByType.set(type, qualified)
+    }
+  }
+}
+
+export function getJavaImportForType(typeName, isAnnotation = false) {
+  if (isAnnotation && annotationImportsByType.has(typeName)) {
+    return annotationImportsByType.get(typeName)
+  }
+  return importsByType.get(typeName) || null
+}
 
 export function maskJavaNonCode(source) {
   return source.replace(/\/\*[\s\S]*?(?:\*\/|(?![\s\S]))|\/\/[^\r\n]*|"""[\s\S]*?(?:"""|(?![\s\S]))|"(?:\\.|[^"\\\r\n])*(?:"|(?=\r?$))|'(?:\\.|[^'\\\r\n])*(?:'|(?=\r?$))/gm,
@@ -54,8 +89,12 @@ export function javaImportSuggestions(source, lineNumber) {
   const suggestions = new Set()
   for (const match of line.matchAll(/[A-Za-z_$][\w$]*/g)) {
     const name = match[0]
-    const qualified = importsByType.get(name) || (line.slice(0, match.index).trimEnd().endsWith('@') ? commonTypos[name] : null)
-    if (!qualified || line.slice(0, match.index).trimEnd().endsWith('.') || declared.has(name)) continue
+    const beforeToken = line.slice(0, match.index).trimEnd()
+    const isAnnotation = beforeToken.endsWith('@')
+    const qualified = isAnnotation
+      ? (annotationImportsByType.get(name) || commonTypos[name] || importsByType.get(name))
+      : importsByType.get(name)
+    if (!qualified || beforeToken.endsWith('.') || declared.has(name)) continue
     const typePackage = qualified.slice(0, qualified.lastIndexOf('.'))
     if (samePackage === typePackage || existing.some((item) => item.endsWith('.' + name) || item === typePackage + '.*')) continue
     suggestions.add(qualified)
@@ -96,4 +135,31 @@ export function insertJavaImport(source, qualified) {
     text = statement + newline + newline
   }
   return { source: source.slice(0, offset) + text + source.slice(offset), offset, length: text.length }
+}
+
+export function insertAllJavaImports(source) {
+  const code = maskJavaNonCode(source)
+  const lines = code.split('\n')
+  const missing = new Set()
+  const seenSimpleNames = new Set()
+
+  for (let i = 1; i <= lines.length; i++) {
+    for (const qualified of javaImportSuggestions(source, i)) {
+      const lastDot = qualified.lastIndexOf('.')
+      const typePackage = lastDot >= 0 ? qualified.slice(0, lastDot) : ''
+      const simpleName = lastDot >= 0 ? qualified.slice(lastDot + 1) : qualified
+      if (typePackage === 'java.lang' || seenSimpleNames.has(simpleName)) continue
+      seenSimpleNames.add(simpleName)
+      missing.add(qualified)
+    }
+  }
+
+  const added = [...missing].sort()
+  if (added.length === 0) return { source, added: [] }
+
+  let next = source
+  for (const qualified of added) {
+    next = insertJavaImport(next, qualified).source
+  }
+  return { source: next, added }
 }

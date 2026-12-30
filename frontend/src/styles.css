@@ -8637,6 +8637,27 @@ body.resizing-row * {
   justify-content: space-between;
   gap: 10px;
 }
+.java-completion-shortcuts > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.java-completion-summary {
+  color: #94a3b8;
+  font-size: 11px;
+}
+.java-hover-import-priority {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.java-hover-import-priority button {
+  color: #7dd3fc;
+  font-weight: 600;
+}
 
 .java-diagnostic-location { color: var(--muted); margin-bottom: 4px; }
 .java-reference-actions { display: flex; gap: 6px; flex-wrap: wrap; }

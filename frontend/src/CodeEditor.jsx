@@ -22,7 +22,8 @@ import { javaClassNameFix } from './javaClassNameFix.js'
 import { javaVariableActions, makeJavaTypePackagePrivate, javaMethodActions, inferVariableType, getDefaultValueForType } from './javaQuickFixes.js'
 import { javaDiagnosticTarget, javaParameterSuggestion, javaReferenceChange } from './javaDiagnosticTarget.js'
 import { validateSyntax, formatJsonSource, formatYamlSource } from './syntaxValidation.js'
-import { insertJavaImport, javaImportSuggestions, maskJavaNonCode } from './javaImports.js'
+import { insertJavaImport, insertAllJavaImports, javaImportSuggestions, maskJavaNonCode } from './javaImports.js'
+import { fetchBackendJdkDoc } from './jdkIndex.js'
 import { KEYMAP_ACTIONS, actionForEvent, actionsForEvent, resolveKeymap, DEFAULT_KEYMAP, DOUBLE_ALT, createDoubleAltDetector } from './keymap.js'
 
 export default function CodeEditor({
@@ -34,6 +35,8 @@ export default function CodeEditor({
   autocomplete = true,
   showLineNumbers = true,
   onToggleLineNumbers,
+  onSave,
+  saveAsDownload = false,
   jump,
   onNavigate,
   onFindUsages,
@@ -1086,7 +1089,8 @@ export default function CodeEditor({
     ? `${detectedParamInfo.line}:${detectedParamInfo.offset}:${detectedParamInfo.methodName}`
     : ''
 
-  const hasInlineQuickFixOrImport = Boolean(!completionResult && (sourceAction || currentImport))
+  const importHasPriority = Boolean(currentImport)
+  const hasInlineQuickFixOrImport = Boolean(importHasPriority || (!completionResult && sourceAction))
 
   const paramInfo = (detectedParamInfo && (paramInfoOpen || (autocomplete && !hasInlineQuickFixOrImport && paramInfoCallKey !== paramInfoDismissedKey)))
     ? detectedParamInfo
@@ -1108,7 +1112,9 @@ export default function CodeEditor({
     const el = completionPopupRef.current?.querySelector('.java-completion-item.active')
     el?.scrollIntoView({ block: 'nearest' })
   }, [completionIndex, completionResult])
-  const inlineAction = sourceAction || completionResult || currentImport
+  const inlineAction = (completionExplicit && completionResult)
+    ? completionResult
+    : (currentImport || sourceAction || completionResult)
 
   const measureCharAnchor = useCallback((targetLine, targetOffsetInLine, { preferAbove = false, forceFlipHeight = 0 } = {}) => {
     if (!frame.current || !highlight.current || !targetLine) return null
@@ -1167,9 +1173,10 @@ export default function CodeEditor({
       setImportAnchor(null)
       return
     }
+    const isCompletionInline = Boolean(completionResult && inlineAction === completionResult)
     setImportAnchor(measureCharAnchor(importLine.line, inlineAction.offset, {
-      preferAbove: !completionResult,
-      forceFlipHeight: completionResult ? 220 : 0
+      preferAbove: !isCompletionInline,
+      forceFlipHeight: isCompletionInline ? 220 : 0
     }))
   }, [inlineAction, importLine, completionResult, measureCharAnchor])
 
@@ -1221,7 +1228,17 @@ export default function CodeEditor({
     const updated = insertJavaImport(value, qualified)
     replaceEditorSource(updated.source)
     setImportLine(null)
-    requestAnimationFrame(() => jumpToOffset(position + (position >= updated.offset ? updated.length : 0)))
+    requestAnimationFrame(() => {
+      const nextOffset = position + (position >= updated.offset ? updated.length : 0)
+      jumpToOffset(nextOffset)
+      const normalized = updated.source.replace(/\r\n/g, '\n')
+      const prefix = normalized.slice(0, nextOffset)
+      const nextLine = prefix.split('\n').length
+      const nextCol = nextOffset - prefix.lastIndexOf('\n') - 1
+      skipCompletionReset.current = true
+      setCompletionDismissed(false)
+      setImportLine({ path, line: nextLine, column: Math.max(0, nextCol) })
+    })
   }
 
   const handleBracketAutoClose = (event) => {
@@ -1505,6 +1522,17 @@ export default function CodeEditor({
     }
   }
 
+  const importAllMissing = () => {
+    if (!isJava) return
+    const { source: next, added } = insertAllJavaImports(value)
+    if (added.length > 0 && next !== value) {
+      replaceEditorSource(next)
+      setFormatStatus({ message: `Added ${added.length} ${added.length === 1 ? 'import' : 'imports'}` })
+    } else {
+      setFormatStatus({ message: 'No missing imports' })
+    }
+  }
+
   // ── Line actions (duplicate / delete / move). They edit through the browser's own editing command
   // so Ctrl+Z still undoes them. With folded regions they first unfold, since offsets would not match.
   const editLines = (field, edit) => {
@@ -1775,10 +1803,10 @@ export default function CodeEditor({
         return true
       }
       case 'quickFix':
+        if (isJava && currentImport) { applyImport(currentImport.qualified); return true }
         if (methodAction) { applySourceAction(methodAction); dismissHint(); return true }
         if (declarationEdit) { applySourceAction(declarationEdit); dismissHint(); return true }
         if (sourceAction) { applySourceAction(sourceAction); return true }
-        if (isJava && currentImport) { applyImport(currentImport.qualified); return true }
         return false
       case 'toggleBreakpoint':
         if (!isJava) return false
@@ -1957,6 +1985,17 @@ export default function CodeEditor({
       if (doc) {
         setQuickDocData(doc)
         setQuickDocAnchor(measureCharAnchor(line, doc.offset ?? column, { forceFlipHeight: 160 }))
+        if (doc.docQuery?.name) {
+          void fetchBackendJdkDoc(doc.docQuery.name, doc.docQuery.member || '').then((remote) => {
+            if (!remote) return
+            const matchMethod = doc.docQuery.member
+              ? (remote.methods?.find((x) => x.javadoc) || remote.fields?.find((x) => x.javadoc))
+              : null
+            const richDoc = matchMethod?.javadoc || remote.javadoc
+            if (!richDoc) return
+            setQuickDocData((prev) => (prev && prev.title === doc.title ? { ...prev, javadoc: richDoc } : prev))
+          })
+        }
       } else {
         setFormatStatus({ message: 'No documentation found at caret' })
       }
@@ -2096,9 +2135,139 @@ export default function CodeEditor({
     if (nextText !== value) handleEditorChange(nextText, { offset: from, force: true })
   }, [insertSnippetRequest, path])
 
+  const cornerActions = (isValidatable || isFormattable || onToggleLineNumbers || onSave) ? (
+    <div className="editor-corner-actions" role="toolbar" aria-label="Editor actions">
+      {formatStatus?.message && <span className="editor-corner-note" role="status">{formatStatus.message}</span>}
+      {onToggleLineNumbers && (
+        <button
+          type="button"
+          className={`editor-corner-btn${showLineNumbers ? ' is-active' : ''}`}
+          onClick={onToggleLineNumbers}
+          aria-pressed={showLineNumbers}
+          title={showLineNumbers ? 'Hide line numbers' : 'Show line numbers'}
+          aria-label={showLineNumbers ? 'Hide line numbers' : 'Show line numbers'}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M3 4.5h1.5v7M3 11.5h3M9 5h4.5M9 8h4.5M9 11h4.5" opacity={showLineNumbers ? '1' : '0.45'} />
+          </svg>
+        </button>
+      )}
+      {onSave && (
+        <button
+          type="button"
+          className="editor-corner-btn"
+          onClick={onSave}
+          title={saveAsDownload ? 'Download file' : 'Save file (Ctrl+S)'}
+          aria-label={saveAsDownload ? 'Download file' : 'Save file'}
+        >
+          {saveAsDownload ? (
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 2.5h8.5L13.5 4.5V13a.5.5 0 0 1-.5.5H3a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z" />
+              <path d="M5.5 2.5v3.25h4.5V2.5M4.75 13.5V9.25h6.5v4.25" />
+            </svg>
+          )}
+        </button>
+      )}
+      {isFormattable && (
+        <button
+          type="button"
+          className="editor-corner-btn"
+          onClick={formatDocument}
+          disabled={formatStatus?.pending}
+          title={isJson ? 'Format JSON' : isYaml ? 'Format YAML' : 'Format Java'}
+          aria-label={isJson ? 'Format JSON' : isYaml ? 'Format YAML' : 'Format Java'}
+        >
+          {formatStatus?.pending ? <span className="editor-corner-spin" aria-hidden="true" /> : <PopIcon name="code" size={14} />}
+        </button>
+      )}
+      {isJava && (
+        <button
+          type="button"
+          className="editor-corner-btn"
+          onClick={importAllMissing}
+          title="Import all missing classes"
+          aria-label="Import all missing classes"
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10" />
+          </svg>
+        </button>
+      )}
+      {isJava && isValidatable && (
+        <button
+          type="button"
+          className={`editor-corner-btn${javaStale ? ' is-due' : ''}`}
+          onClick={() => setJavaCheckRequest({ path, at: Date.now() })}
+          disabled={javaChecking}
+          title={javaChecking ? 'Checking with the Java compiler…' : 'Run compiler check'}
+          aria-label="Run compiler check"
+        >
+          {javaChecking ? <span className="editor-corner-spin" aria-hidden="true" /> : <PopIcon name="hammer" size={14} />}
+        </button>
+      )}
+      {isValidatable && (
+        <details
+          className="java-diagnostics-popover"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !event.currentTarget.open) return
+            event.stopPropagation()
+            event.currentTarget.open = false
+            event.currentTarget.querySelector('summary').focus()
+          }}
+        >
+          <summary
+            className={`java-diagnostics-status is-${diagnosticStatus}`}
+            title={diagnosticLabel}
+            aria-label={`Diagnostics. ${diagnosticLabel}`}
+          >
+            <span className="java-diagnostics-icon" aria-hidden="true">
+              {diagnosticStatus === 'success' ? <PopIcon name="check" size={14} /> : diagnosticStatus === 'pending' ? '…' : diagnosticStatus === 'stale' ? '•' : diagnosticStatus === 'error' ? <PopIcon name="close" size={14} /> : <PopIcon name="alert" size={14} />}
+            </span>
+            {problemCount > 0 && <span className="java-diagnostics-count">{problemCount}</span>}
+            <span className="java-diagnostics-label">{diagnosticLabel}</span>
+          </summary>
+          <div className="java-diagnostics-list">
+            {result?.error && <p>{result.error}</p>}
+            {javaStale && <p>{validation?.path === path ? 'The code changed since the last compiler check.' : 'This file has not been checked.'} Use the hammer button to run the Java compiler check.</p>}
+            {!result && !javaStale && <p>Checking {ext.toUpperCase()}…</p>}
+            {result && !result.error && problemCount === 0 && <p>No syntax diagnostics.</p>}
+            {problemCount > 0 && (
+              <ul>
+                {diagnostics.map((diagnostic, index) => {
+                  const { line, column, severity, message } = diagnostic
+                  const target = isJava ? javaDiagnosticTarget(rawLines[line - 1], diagnostic) : null
+                  const startColumn = target?.start ?? Math.max(0, (column || 1) - 1)
+                  return (
+                    <li key={index} style={{ cursor: line ? 'pointer' : 'default' }} onClick={() => {
+                      if (!line) return
+                      activeFolds.forEach(toggleFold)
+                      const offset = rawLines.slice(0, line - 1).reduce((sum, row) =>
+                        sum + row.replace(/\r$/, '').length + 1, startColumn)
+                      requestAnimationFrame(() => jumpToOffset(offset, target?.text.length))
+                    }}>
+                      <strong className={severity === 'error' ? 'java-diagnostic-error' : 'java-diagnostic-warning'}>
+                        {line ? `Line ${line}:${startColumn + 1}` : 'File'} · {severity}
+                        {target && <> · <code>{target.text}</code></>}
+                      </strong>
+                      <div>{message}</div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </details>
+      )}
+    </div>
+  ) : null
+
   return (
     <div ref={frame} className={`code-editor-frame ${className}`}>
-      {editorHud}
+      {React.isValidElement(editorHud) ? React.cloneElement(editorHud, { breadcrumbs, cornerActions }) : editorHud}
       {(hoverHint || hoverDetails) && (
         <aside
           className="java-hover-hint"
@@ -2108,6 +2277,16 @@ export default function CodeEditor({
           onPointerLeave={scheduleHintClose}
           onKeyDown={(event) => { if (event.key === 'Escape') { dismissHint(); editor.current?.focus() } }}
         >
+          {hoverHint?.importName && (
+            <div className="java-hover-import-priority">
+              <button type="button" className="ghost" onClick={() => {
+                const update = insertJavaImport(value, hoverHint.importName)
+                replaceEditorSource(update.source)
+                dismissHint()
+                editor.current?.focus()
+              }}>Import {hoverHint.importName}</button>
+            </div>
+          )}
           {hoverDetails && (
             <header className={`java-hover-${hoverDetails.severity}`}>
               <div className="java-diagnostic-location">
@@ -2218,14 +2397,6 @@ export default function CodeEditor({
               editor.current?.focus()
             }}>{hoverHint.fix.label}</button>
           )}
-          {hoverHint?.importName && (
-            <button type="button" className="ghost" onClick={() => {
-              const update = insertJavaImport(value, hoverHint.importName)
-              replaceEditorSource(update.source)
-              dismissHint()
-              editor.current?.focus()
-            }}>Import {hoverHint.importName}</button>
-          )}
           {hoverHint?.signature && (
             <div className="java-hover-docs">
               <code>{hoverHint.signature}</code>
@@ -2241,7 +2412,7 @@ export default function CodeEditor({
         </div>
       )}
       {inlineAction && importAnchor && (
-        completionResult && !sourceAction ? (() => {
+        completionResult && inlineAction === completionResult ? (() => {
           const activeIdx = Math.min(completionIndex, completionResult.items.length - 1)
           const activeItem = completionResult.items[activeIdx] || completionResult.items[0]
           const q = completionResult.prefix || ''
@@ -2291,23 +2462,25 @@ export default function CodeEditor({
                 <span>Inferred from call on <strong>line {activeItem.inferredFromLine}</strong>: <code>{activeItem.inferredCallArgs || activeItem.detail}</code></span>
               ) : (
                 <span className="java-completion-shortcuts">
-                  <span>{activeItem?.detail ? <code>{activeItem.detail}</code> : null}</span>
+                  <span>{activeItem?.detail ? <code>{activeItem.detail}</code> : null}{activeItem?.doc ? <span className="java-completion-summary"> — {activeItem.doc}</span> : null}</span>
                   <span><kbd>Tab</kbd>/<kbd>Enter</kbd> · <kbd>Esc</kbd></span>
                 </span>
               )}
             </div>
           </div>
           )
-        })() : (
+        })() : (() => {
+          const activeInlineFix = inlineAction === currentImport ? null : sourceAction
+          return (
           <div className={`java-import-popup${importAnchor.above ? ' above' : ''}`}
-            style={{ left: importAnchor.left, top: importAnchor.top }} role="group" aria-label={snippet ? "Expand Java snippet" : classFix ? "Fix Java class name" : methodFix ? "Fix Java method name" : "Add Java import"}>
+            style={{ left: importAnchor.left, top: importAnchor.top }} role="group" aria-label={activeInlineFix ? (snippet ? "Expand Java snippet" : classFix ? "Fix Java class name" : methodFix ? "Fix Java method name" : "Quick fix") : "Add Java import"}>
             <button type="button" className="ghost" onMouseDown={(event) => event.preventDefault()}
-              onClick={() => sourceAction ? applySourceAction(sourceAction) : applyImport(currentImport.qualified)}>
-              <span>{sourceAction?.label || 'Import class…'}</span>
-              <code>{sourceAction?.preview || currentImport.qualified}</code>
-              <kbd>{snippet ? 'Tab' : 'Alt+Enter'}</kbd>
+              onClick={() => activeInlineFix ? applySourceAction(activeInlineFix) : applyImport(currentImport.qualified)}>
+              <span>{activeInlineFix?.label || 'Import class…'}</span>
+              <code>{activeInlineFix?.preview || currentImport.qualified}</code>
+              <kbd>{activeInlineFix && snippet ? 'Tab' : 'Alt+Enter'}</kbd>
             </button>
-            {packagePrivate && (
+            {activeInlineFix && packagePrivate && (
               <>
                 <button type="button" className="ghost" aria-expanded={showClassActions}
                   onMouseDown={(event) => event.preventDefault()} onClick={() => setShowClassActions(!showClassActions)}>More actions…</button>
@@ -2326,7 +2499,8 @@ export default function CodeEditor({
               </>
             )}
           </div>
-        )
+          )
+        })()
       )}
       {/* Floating In-File Search Bar (Ctrl+F) */}
       {searchOpen && (
@@ -2530,18 +2704,6 @@ export default function CodeEditor({
             )}
           </div>
         </div>
-      )}
-      {breadcrumbs.length > 0 && (
-        <nav className="editor-breadcrumbs" aria-label="Code Breadcrumbs">
-          {breadcrumbs.map((crumb, idx) => (
-            <React.Fragment key={`${crumb.kind}:${crumb.label}:${idx}`}>
-              {idx > 0 && <span className="breadcrumb-sep" aria-hidden="true">›</span>}
-              <button type="button" className={`breadcrumb-item is-${crumb.kind}`} onClick={crumb.onClick} title={`Jump to ${crumb.label}`}>
-                {crumb.label}
-              </button>
-            </React.Fragment>
-          ))}
-        </nav>
       )}
       <div className={`code-editor ${isJava ? 'java-editor' : ''} ${highlighted ? 'has-highlight' : ''}`} style={{ '--editor-size': `${fontSize}px`, '--editor-tab-size': tabSize }}>
         {stickyHeaders.length > 0 && (
@@ -2777,7 +2939,7 @@ export default function CodeEditor({
                 }
               }
 
-              if (event.key === 'Escape' && (generateModal || quickDocData || (paramInfo && !(completionResult?.items?.length && !sourceAction)))) {
+              if (event.key === 'Escape' && (generateModal || quickDocData || (paramInfo && !(completionResult && inlineAction === completionResult)))) {
                 event.preventDefault()
                 if (generateModal) setGenerateModal(null)
                 else if (quickDocData) setQuickDocData(null)
@@ -2818,7 +2980,7 @@ export default function CodeEditor({
                 updateImportLine(event.currentTarget)
                 return
               }
-              if (completionResult?.items?.length && !sourceAction) {
+              if (completionResult?.items?.length && inlineAction === completionResult) {
                 const count = completionResult.items.length
                 if (event.key === 'ArrowDown' && !event.altKey && !event.ctrlKey && !event.metaKey) {
                   event.preventDefault()
@@ -2854,7 +3016,7 @@ export default function CodeEditor({
                 }
               } else if (event.key === 'Escape' && (hoverHint || hoverDetails)) {
                 dismissHint()
-              } else if (sourceAction && snippet && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+              } else if (inlineAction === sourceAction && sourceAction && snippet && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
                 event.preventDefault()
                 applySourceAction(sourceAction)
               } else if (isJava && event.key === 'Escape' && inlineAction) {
@@ -2900,103 +3062,8 @@ export default function CodeEditor({
           </div>
         )}
 
-        {/* Top-right corner: line numbers toggle, format + compile icon buttons, then the validation status badge */}
-        {(isValidatable || isFormattable || onToggleLineNumbers) && (
-        <div className="editor-corner-actions" role="toolbar" aria-label="Editor actions">
-          {formatStatus?.message && <span className="editor-corner-note" role="status">{formatStatus.message}</span>}
-          {onToggleLineNumbers && (
-            <button
-              type="button"
-              className={`editor-corner-btn${showLineNumbers ? ' is-active' : ''}`}
-              onClick={onToggleLineNumbers}
-              aria-pressed={showLineNumbers}
-              title={showLineNumbers ? 'Hide line numbers' : 'Show line numbers'}
-              aria-label={showLineNumbers ? 'Hide line numbers' : 'Show line numbers'}
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
-                <path d="M3 4.5h1.5v7M3 11.5h3M9 5h4.5M9 8h4.5M9 11h4.5" opacity={showLineNumbers ? '1' : '0.45'} />
-              </svg>
-            </button>
-          )}
-          {isFormattable && (
-            <button
-              type="button"
-              className="editor-corner-btn"
-              onClick={formatDocument}
-              disabled={formatStatus?.pending}
-              title={isJson ? 'Format JSON' : isYaml ? 'Format YAML' : 'Format Java'}
-              aria-label={isJson ? 'Format JSON' : isYaml ? 'Format YAML' : 'Format Java'}
-            >
-              {formatStatus?.pending ? <span className="editor-corner-spin" aria-hidden="true" /> : <PopIcon name="code" size={14} />}
-            </button>
-          )}
-          {isJava && isValidatable && (
-            <button
-              type="button"
-              className={`editor-corner-btn${javaStale ? ' is-due' : ''}`}
-              onClick={() => setJavaCheckRequest({ path, at: Date.now() })}
-              disabled={javaChecking}
-              title={javaChecking ? 'Checking with the Java compiler…' : 'Run compiler check'}
-              aria-label="Run compiler check"
-            >
-              {javaChecking ? <span className="editor-corner-spin" aria-hidden="true" /> : <PopIcon name="hammer" size={14} />}
-            </button>
-          )}
-        {isValidatable && (
-          <details
-            className="java-diagnostics-popover"
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || !event.currentTarget.open) return
-              event.stopPropagation()
-              event.currentTarget.open = false
-              event.currentTarget.querySelector('summary').focus()
-            }}
-          >
-            <summary
-              className={`java-diagnostics-status is-${diagnosticStatus}`}
-              title={diagnosticLabel}
-              aria-label={`Diagnostics. ${diagnosticLabel}`}
-            >
-              <span className="java-diagnostics-icon" aria-hidden="true">
-                {diagnosticStatus === 'success' ? <PopIcon name="check" size={14} /> : diagnosticStatus === 'pending' ? '…' : diagnosticStatus === 'stale' ? '•' : diagnosticStatus === 'error' ? <PopIcon name="close" size={14} /> : <PopIcon name="alert" size={14} />}
-              </span>
-              {problemCount > 0 && <span className="java-diagnostics-count">{problemCount}</span>}
-              <span className="java-diagnostics-label">{diagnosticLabel}</span>
-            </summary>
-            <div className="java-diagnostics-list">
-              {result?.error && <p>{result.error}</p>}
-              {javaStale && <p>{validation?.path === path ? 'The code changed since the last compiler check.' : 'This file has not been checked.'} Use the hammer button to run the Java compiler check.</p>}
-              {!result && !javaStale && <p>Checking {ext.toUpperCase()}…</p>}
-              {result && !result.error && problemCount === 0 && <p>No syntax diagnostics.</p>}
-              {problemCount > 0 && (
-                <ul>
-                  {diagnostics.map((diagnostic, index) => {
-                    const { line, column, severity, message } = diagnostic
-                    const target = isJava ? javaDiagnosticTarget(rawLines[line - 1], diagnostic) : null
-                    const startColumn = target?.start ?? Math.max(0, (column || 1) - 1)
-                    return (
-                      <li key={index} style={{ cursor: line ? 'pointer' : 'default' }} onClick={() => {
-                        if (!line) return
-                        activeFolds.forEach(toggleFold)
-                        const offset = rawLines.slice(0, line - 1).reduce((sum, row) =>
-                          sum + row.replace(/\r$/, '').length + 1, startColumn)
-                        requestAnimationFrame(() => jumpToOffset(offset, target?.text.length))
-                      }}>
-                        <strong className={severity === 'error' ? 'java-diagnostic-error' : 'java-diagnostic-warning'}>
-                          {line ? `Line ${line}:${startColumn + 1}` : 'File'} · {severity}
-                          {target && <> · <code>{target.text}</code></>}
-                        </strong>
-                        <div>{message}</div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-          </details>
-        )}
-        </div>
-        )}
+        {/* Fallback when no top HUD is present */}
+        {!React.isValidElement(editorHud) && cornerActions}
       </div>
     </div>
   )
